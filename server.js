@@ -1,0 +1,184 @@
+require('dotenv').config();
+const path = require('node:path');
+const crypto = require('node:crypto');
+const express = require('express');
+const helmet = require('helmet');
+const compression = require('compression');
+const cors = require('cors');
+const rateLimit = require('express-rate-limit');
+const jwt = require('jsonwebtoken');
+const { Pool } = require('pg');
+
+const app = express();
+const port = Number(process.env.PORT || 3000);
+const production = process.env.NODE_ENV === 'production';
+if (!process.env.DATABASE_URL) console.warn('DATABASE_URL is not configured; database routes will be unavailable.');
+if (production && (!process.env.ADMIN_API_KEY || !process.env.SESSION_SECRET)) {
+  throw new Error('ADMIN_API_KEY and SESSION_SECRET must be configured in production.');
+}
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: production ? { rejectUnauthorized: false } : false
+});
+
+app.disable('x-powered-by');
+app.use(helmet({ contentSecurityPolicy: {
+  directives: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'"],
+    styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+    fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+    imgSrc: ["'self'", 'data:', 'https:'],
+    mediaSrc: ["'self'", 'https:'],
+    connectSrc: ["'self'"],
+    frameAncestors: ["'none'"]
+  }
+} }));
+app.use(compression());
+app.use(cors({ origin: process.env.PUBLIC_APP_URL || false }));
+app.use(express.json({ limit: '32kb' }));
+app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+
+const hash = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
+const safeEqual = (a, b) => {
+  const aa = Buffer.from(String(a || ''));
+  const bb = Buffer.from(String(b || ''));
+  return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
+};
+const adminOnly = (req, res, next) => {
+  const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!process.env.ADMIN_API_KEY || !safeEqual(token, process.env.ADMIN_API_KEY)) {
+    return res.status(401).json({ error: 'Administrator authorization required.' });
+  }
+  next();
+};
+const sessionOnly = async (req, res, next) => {
+  try {
+    const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const payload = jwt.verify(token, process.env.SESSION_SECRET);
+    const result = await pool.query(
+      `SELECT k.id, k.status, k.expires_at, d.device_hash
+       FROM access_keys k JOIN devices d ON d.access_key_id = k.id
+       WHERE k.id = $1 AND d.device_hash = $2`,
+      [payload.keyId, payload.deviceHash]
+    );
+    const key = result.rows[0];
+    if (!key || key.status !== 'active' || (key.expires_at && new Date(key.expires_at) <= new Date())) {
+      return res.status(401).json({ error: 'Access key is expired or inactive.' });
+    }
+    req.entitlement = key;
+    next();
+  } catch {
+    res.status(401).json({ error: 'A valid streaming session is required.' });
+  }
+};
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
+
+app.post('/api/keys/activate', async (req, res, next) => {
+  const code = String(req.body?.code || '').trim().toUpperCase();
+  const deviceId = String(req.body?.deviceId || '').trim();
+  const deviceName = String(req.body?.deviceName || 'Web device').trim().slice(0, 80);
+  if (!code || !deviceId || deviceId.length > 180) return res.status(400).json({ error: 'Access key and device identifier are required.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query('SELECT * FROM access_keys WHERE code_hash = $1 FOR UPDATE', [hash(code)]);
+    const key = found.rows[0];
+    if (!key || key.status !== 'active' || (key.expires_at && new Date(key.expires_at) <= new Date())) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'This access key is invalid, expired or revoked.' });
+    }
+    const deviceHash = hash(deviceId);
+    const existing = await client.query('SELECT id FROM devices WHERE access_key_id = $1 AND device_hash = $2', [key.id, deviceHash]);
+    if (!existing.rowCount) {
+      const count = await client.query('SELECT COUNT(*)::int AS count FROM devices WHERE access_key_id = $1', [key.id]);
+      if (count.rows[0].count >= key.max_devices) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'This key has reached its device limit. Contact support to reset a device.' });
+      }
+      await client.query('INSERT INTO devices (access_key_id, device_hash, device_name) VALUES ($1,$2,$3)', [key.id, deviceHash, deviceName]);
+    } else {
+      await client.query('UPDATE devices SET last_seen_at = NOW(), device_name = $3 WHERE access_key_id = $1 AND device_hash = $2', [key.id, deviceHash, deviceName]);
+    }
+    await client.query('COMMIT');
+    const expiresIn = key.expires_at ? Math.max(60, Math.floor((new Date(key.expires_at) - Date.now()) / 1000)) : '30d';
+    const token = jwt.sign({ keyId: key.id, deviceHash }, process.env.SESSION_SECRET, { expiresIn });
+    res.json({ token, expiresAt: key.expires_at, maxDevices: key.max_devices, message: 'Access activated.' });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(error);
+  } finally { client.release(); }
+});
+
+app.get('/api/keys/status', sessionOnly, async (req, res) => {
+  const devices = await pool.query('SELECT device_name, first_seen_at, last_seen_at FROM devices WHERE access_key_id = $1 ORDER BY last_seen_at DESC', [req.entitlement.id]);
+  res.json({ active: true, expiresAt: req.entitlement.expires_at, devices: devices.rows });
+});
+app.get('/api/catalogue', (_req, res) => res.json({
+  sections: [
+    { id: 'featured', title: 'Featured tonight', items: [] },
+    { id: 'movies', title: 'Movies', items: [] },
+    { id: 'series', title: 'Series', items: [] },
+    { id: 'live', title: 'Live television', items: [] },
+    { id: 'sports', title: 'Sports', items: [] }
+  ],
+  note: 'Add licensed catalogue entries and signed playback URLs through your authorized content provider.'
+}));
+app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
+
+app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query(`SELECT
+      COUNT(*)::int AS total_keys,
+      COUNT(*) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW()))::int AS active_keys,
+      COUNT(*) FILTER (WHERE status = 'revoked' OR (expires_at IS NOT NULL AND expires_at <= NOW()))::int AS inactive_keys,
+      (SELECT COUNT(*)::int FROM devices) AS registered_devices
+      FROM access_keys`);
+    res.json(result.rows[0]);
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/keys', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id, label, status, expires_at, max_devices, created_at, revoked_at FROM access_keys ORDER BY created_at DESC LIMIT 200');
+    res.json({ keys: result.rows });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/keys', adminOnly, async (req, res, next) => {
+  try {
+    const label = String(req.body?.label || '').trim().slice(0, 100);
+    const maxDevices = Number(req.body?.maxDevices || 1);
+    const expiresAt = req.body?.expiresAt ? new Date(req.body.expiresAt) : null;
+    if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return res.status(400).json({ error: 'maxDevices must be between 1 and 20.' });
+    if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date())) return res.status(400).json({ error: 'Expiry must be a future date.' });
+    const code = 'ICE-' + crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{1,4}/g).join('-');
+    const result = await pool.query(
+      'INSERT INTO access_keys (code_hash, label, expires_at, max_devices) VALUES ($1,$2,$3,$4) RETURNING id, label, status, expires_at, max_devices, created_at',
+      [hash(code), label, expiresAt, maxDevices]
+    );
+    res.status(201).json({ key: result.rows[0], code, warning: 'Copy this key now. It cannot be retrieved later.' });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/keys/:id/revoke', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query("UPDATE access_keys SET status='revoked', revoked_at=NOW() WHERE id=$1 RETURNING id,status,revoked_at", [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Key not found.' });
+    await pool.query('DELETE FROM playback_sessions WHERE access_key_id=$1', [req.params.id]);
+    res.json({ key: result.rows[0] });
+  } catch (e) { next(e); }
+});
+app.delete('/api/admin/devices/:id', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('DELETE FROM devices WHERE id=$1 RETURNING id', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Device not found.' });
+    res.json({ removed: true });
+  } catch (e) { next(e); }
+});
+
+app.use('/api', (err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Unexpected server error.' });
+});
+app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.listen(port, () => console.log(`ICEBACK TV listening on ${port}`));
