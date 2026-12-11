@@ -1,0 +1,70 @@
+const $ = (s) => document.querySelector(s);
+const dialog = $('#key-dialog');
+const openDialog = () => dialog.showModal();
+$('#open-key').addEventListener('click', openDialog);
+$('#hero-key').addEventListener('click', openDialog);
+$('#close-key').addEventListener('click', () => dialog.close());
+$('#year').textContent = new Date().getFullYear();
+
+const deviceId = () => {
+  let id = localStorage.getItem('iceback-device-id');
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : 'device-' + Math.random().toString(36).slice(2));
+    localStorage.setItem('iceback-device-id', id);
+  }
+  return id;
+};
+$('#activate-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = $('#activate-message');
+  const button = event.currentTarget.querySelector('button');
+  message.textContent = 'Checking your access…';
+  message.className = '';
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/keys/activate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: $('#access-code').value,
+        deviceId: deviceId(),
+        deviceName: navigator.userAgent.slice(0, 75)
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Activation failed.');
+    localStorage.setItem('iceback-session', data.token);
+    message.textContent = 'Access activated successfully. Your device is now registered.';
+    message.className = 'success';
+  } catch (error) {
+    message.textContent = error.message + ' Need help? Contact support below.';
+  } finally { button.disabled = false; }
+});
+
+let installPrompt;
+const installButton = $('#install-app');
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  installButton.disabled = false;
+});
+installButton.addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  installButton.disabled = true;
+});
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+
+fetch('/api/config').then(r => r.json()).then(config => {
+  if (config.apkUrl) {
+    const link = $('#apk-link');
+    link.href = config.apkUrl;
+    link.textContent = 'Download official Android APK ↗';
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.closest('.device-card').querySelector('.status-pill').textContent = 'AVAILABLE';
+    link.closest('.device-card').querySelector('.status-pill').classList.add('status-ready');
+  }
+}).catch(() => {});
