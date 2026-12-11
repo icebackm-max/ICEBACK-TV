@@ -1,0 +1,60 @@
+name: ICEBACK TV CI
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  web-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install --package-lock-only
+      - run: npm install
+      - run: npm run check
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Android APK
+        working-directory: android
+        run: gradle assembleDebug -PwebAppUrl="${ICEBACK_WEB_URL:-https://iceback-tv.onrender.com}"
+        env:
+          ICEBACK_WEB_URL: ${{ vars.ICEBACK_WEB_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iceback-tv-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+  android-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK
+        working-directory: android
+        run: gradle assembleRelease -PwebAppUrl="${ICEBACK_WEB_URL:-https://iceback-tv.onrender.com}"
+        env:
+          ICEBACK_WEB_URL: ${{ vars.ICEBACK_WEB_URL }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          generate_release_notes: true
