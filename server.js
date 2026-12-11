@@ -75,6 +75,7 @@ const sessionOnly = async (req, res, next) => {
 };
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
+app.get('/api/config', (_req, res) => res.json({ apkUrl: process.env.PUBLIC_APK_URL || null, whatsappNumber: process.env.WHATSAPP_NUMBER || '263788377887' }));
 
 app.post('/api/keys/activate', async (req, res, next) => {
   const code = String(req.body?.code || '').trim().toUpperCase();
