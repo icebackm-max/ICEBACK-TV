@@ -64,7 +64,7 @@ const sessionOnly = async (req, res, next) => {
       [payload.keyId, payload.deviceHash]
     );
     const key = result.rows[0];
-    if (!key || key.status !== 'active' || !key.within_grace) {
+    if (!key || key.status !== 'active') {
       return res.status(401).json({ error: 'Access key is expired or inactive.' });
     }
     req.entitlement = key;
@@ -94,13 +94,13 @@ app.get('/api/payments/options', async (_req, res, next) => {
 app.post('/api/payments/orders', async (req, res, next) => {
   try {
     const customerName = String(req.body?.customerName || '').trim().slice(0,100);
-    const phone = String(req.body?.phone || '').replace(/[\\s().-]/g,'').slice(0,20);
+    const phone = String(req.body?.phone || '').replace(/[\s().-]/g,'').slice(0,20);
     const method = String(req.body?.method || '').toLowerCase();
     const reference = String(req.body?.providerReference || '').trim().toUpperCase().slice(0,80);
     const packageId = Number(req.body?.packageId);
     const accessCode = String(req.body?.accessKey || '').trim().toUpperCase();
     if (customerName.length < 2) return res.status(400).json({error:'Enter your full name.'});
-    if (!/^\\+?[0-9]{7,15}$/.test(phone)) return res.status(400).json({error:'Enter a valid phone number with country code.'});
+    if (!/^[+]?[0-9]{7,15}$/.test(phone)) return res.status(400).json({error:'Enter a valid phone number with country code.'});
     if (!['ecocash','onemoney'].includes(method)) return res.status(400).json({error:'Choose EcoCash or OneMoney.'});
     if (reference.length < 4) return res.status(400).json({error:'Enter the transaction reference from your payment receipt.'});
     if (!Number.isSafeInteger(packageId) || packageId < 1) return res.status(400).json({error:'Choose a subscription package.'});
@@ -139,7 +139,7 @@ app.post('/api/keys/activate', async (req, res, next) => {
     await client.query('BEGIN');
     const found = await client.query("SELECT *, (expires_at IS NULL OR expires_at > NOW() - (COALESCE((SELECT grace_days FROM payment_settings WHERE id=1),1) * INTERVAL '1 day')) AS within_grace FROM access_keys WHERE code_hash = $1 FOR UPDATE", [hash(code)]);
     const key = found.rows[0];
-    if (!key || key.status !== 'active' || (key.expires_at && new Date(key.expires_at) <= new Date())) {
+    if (!key || key.status !== 'active' || !key.within_grace) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'This access key is invalid, expired or revoked.' });
     }
@@ -504,8 +504,8 @@ app.put('/api/admin/payments/settings', adminOnly, async (req,res,next) => {
     const graceDays=Number(req.body?.graceDays??1);
     if(!/^[A-Z]{3}$/.test(currency)) return res.status(400).json({error:'Currency must be a three-letter code.'});
     if(!Number.isInteger(graceDays)||graceDays<0||graceDays>7) return res.status(400).json({error:'Grace days must be from 0 to 7.'});
-    if(ecocashNumber&&!/^\\+?[0-9]{7,15}$/.test(ecocashNumber)) return res.status(400).json({error:'Enter a valid EcoCash number.'});
-    if(onemoneyNumber&&!/^\\+?[0-9]{7,15}$/.test(onemoneyNumber)) return res.status(400).json({error:'Enter a valid OneMoney number.'});
+    if(ecocashNumber&&!/^[+]?[0-9]{7,15}$/.test(ecocashNumber)) return res.status(400).json({error:'Enter a valid EcoCash number.'});
+    if(onemoneyNumber&&!/^[+]?[0-9]{7,15}$/.test(onemoneyNumber)) return res.status(400).json({error:'Enter a valid OneMoney number.'});
     const result=await pool.query("INSERT INTO payment_settings(id,ecocash_number,ecocash_account_name,onemoney_number,onemoney_account_name,currency,grace_days,updated_at) VALUES(1,$1,$2,$3,$4,$5,$6,NOW()) ON CONFLICT(id) DO UPDATE SET ecocash_number=EXCLUDED.ecocash_number,ecocash_account_name=EXCLUDED.ecocash_account_name,onemoney_number=EXCLUDED.onemoney_number,onemoney_account_name=EXCLUDED.onemoney_account_name,currency=EXCLUDED.currency,grace_days=EXCLUDED.grace_days,updated_at=NOW() RETURNING *",[ecocashNumber,ecocashName,onemoneyNumber,onemoneyName,currency,graceDays]);
     res.json({settings:result.rows[0]});
   } catch(error){next(error);}
