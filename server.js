@@ -213,7 +213,7 @@ app.get('/api/catalogue/:id/play', sessionOnly, async (req, res, next) => {
     res.json({ id: result.rows[0].id, title: result.rows[0].title, playbackUrl: result.rows[0].playback_url });
   } catch (e) { next(e); }
 });
-const TV_CATEGORIES = ['kids','family','indian','action','movies','news','sports','music','documentary','lifestyle','religion','general'];
+const TV_CATEGORIES = ['kids','family','indian','action','movies','news','sports','music','documentary','lifestyle','religion','general','zimbabwe'];
 const TV_RATINGS = ['G','PG','12','15','18'];
 app.get('/api/channels', sessionOnly, async (req, res, next) => {
   try {
