@@ -218,5 +218,6 @@ $('#payment-orders-body').addEventListener('click',async event=>{
       $('#payment-review-message').textContent='Payment order rejected.';$('#payment-review-message').className='admin-message';
     }
     await refresh();
+    if(approve){ $('#payment-review-message').textContent=result.accessKey?'APPROVED — NEW ACCESS KEY (copy now): '+result.accessKey+' · Expires: '+new Date(result.expiresAt).toLocaleString():result.message+' Expires: '+new Date(result.expiresAt).toLocaleString(); $('#payment-review-message').className='admin-message success'; }
   } catch(e){alert(e.message);}
 });
