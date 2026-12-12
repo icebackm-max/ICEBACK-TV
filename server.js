@@ -564,6 +564,16 @@ app.post('/api/admin/payments/orders/:id/reject', adminOnly, async (req,res,next
   } catch(error){next(error);}
 });
 
+app.get('/api/admin/visitor-stats', adminOnly, async (_req,res,next) => {
+  try {
+    const result=await pool.query(`SELECT
+      (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits) AS total_visitors,
+      (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits WHERE visit_date=CURRENT_DATE) AS visitors_today,
+      (SELECT COALESCE(SUM(page_views),0)::int FROM website_visits) AS total_page_views,
+      (SELECT COUNT(*)::int FROM website_visits WHERE last_seen_at > NOW()-INTERVAL '5 minutes') AS recent_browser_pages`);
+    res.json(result.rows[0]);
+  } catch(error){next(error);}
+});
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
 app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
   try {
