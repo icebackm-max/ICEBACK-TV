@@ -161,6 +161,76 @@ app.get('/api/catalogue/:id/play', sessionOnly, async (req, res, next) => {
     res.json({ id: result.rows[0].id, title: result.rows[0].title, playbackUrl: result.rows[0].playback_url });
   } catch (e) { next(e); }
 });
+const TV_CATEGORIES = ['kids','family','indian','action','movies','news','sports','music','documentary','lifestyle','religion','general'];
+const TV_RATINGS = ['G','PG','12','15','18'];
+app.get('/api/channels', sessionOnly, async (req, res, next) => {
+  try {
+    const category = String(req.query.category || '').toLowerCase();
+    const kidsOnly = req.query.kids === 'true';
+    const values = [];
+    let where = 'is_published=TRUE';
+    if (TV_CATEGORIES.includes(category)) { values.push(category); where += ' AND category=$' + values.length; }
+    if (kidsOnly) where += " AND category='kids' AND parental_rating IN ('G','PG')";
+    const result = await pool.query('SELECT id,name,channel_number,category,description,logo_url,parental_rating FROM tv_channels WHERE ' + where + ' ORDER BY sort_order,channel_number NULLS LAST,name LIMIT 250', values);
+    res.json({ channels: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/channels/:id/guide', sessionOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query("SELECT id,title,synopsis,starts_at,ends_at,parental_rating FROM tv_programmes WHERE channel_id=$1 AND ends_at > NOW() - INTERVAL '2 hours' ORDER BY starts_at LIMIT 30", [req.params.id]);
+    res.json({ programmes: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/channels/:id/play', sessionOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id,name,playback_url,parental_rating FROM tv_channels WHERE id=$1 AND is_published=TRUE', [req.params.id]);
+    if (!result.rowCount || !result.rows[0].playback_url) return res.status(404).json({ error: 'This channel is not available for playback yet.' });
+    res.json({ id: result.rows[0].id, title: result.rows[0].name, playbackUrl: result.rows[0].playback_url });
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/channels', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id,name,channel_number,category,description,logo_url,playback_url,parental_rating,is_published,sort_order FROM tv_channels ORDER BY sort_order,channel_number NULLS LAST,name');
+    res.json({ channels: result.rows });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/channels', adminOnly, async (req, res, next) => {
+  try {
+    const name=String(req.body?.name||'').trim().slice(0,120), category=String(req.body?.category||'general').toLowerCase();
+    const number=req.body?.channelNumber===''||req.body?.channelNumber==null?null:Number(req.body.channelNumber);
+    const description=String(req.body?.description||'').trim().slice(0,1000)||null;
+    const logo=String(req.body?.logoUrl||'').trim()||null, stream=String(req.body?.playbackUrl||'').trim()||null;
+    const rating=String(req.body?.parentalRating||'G').toUpperCase(), published=req.body?.isPublished===true;
+    const order=Number(req.body?.sortOrder||100);
+    const validUrl=v=>{if(!v)return true;try{return new URL(v).protocol==='https:';}catch{return false;}};
+    if(!name)return res.status(400).json({error:'Channel name is required.'});
+    if(!TV_CATEGORIES.includes(category))return res.status(400).json({error:'Choose a valid channel category.'});
+    if(number!==null&&(!Number.isInteger(number)||number<1||number>9999))return res.status(400).json({error:'Channel number must be between 1 and 9999.'});
+    if(!TV_RATINGS.includes(rating))return res.status(400).json({error:'Choose a valid parental rating.'});
+    if(!validUrl(logo)||!validUrl(stream))return res.status(400).json({error:'Logo and stream URLs must use HTTPS.'});
+    if(published&&!stream)return res.status(400).json({error:'Add a licensed stream URL before publishing.'});
+    const result=await pool.query('INSERT INTO tv_channels(name,channel_number,category,description,logo_url,playback_url,parental_rating,is_published,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,name,category,is_published',[name,number,category,description,logo,stream,rating,published,Number.isInteger(order)?order:100]);
+    res.status(201).json({channel:result.rows[0]});
+  } catch(e){next(e);}
+});
+app.patch('/api/admin/channels/:id', adminOnly, async (req,res,next)=>{
+  try { const result=await pool.query('UPDATE tv_channels SET is_published=$2,updated_at=NOW() WHERE id=$1 RETURNING id,is_published',[req.params.id,req.body?.isPublished===true]); if(!result.rowCount)return res.status(404).json({error:'Channel not found.'}); res.json({channel:result.rows[0]}); } catch(e){next(e);}
+});
+app.delete('/api/admin/channels/:id', adminOnly, async (req,res,next)=>{
+  try { const result=await pool.query('DELETE FROM tv_channels WHERE id=$1 RETURNING id',[req.params.id]); if(!result.rowCount)return res.status(404).json({error:'Channel not found.'}); res.json({deleted:true}); } catch(e){next(e);}
+});
+app.get('/api/admin/programmes', adminOnly, async (req,res,next)=>{
+  try { const result=await pool.query('SELECT p.id,p.channel_id,c.name AS channel_name,p.title,p.synopsis,p.starts_at,p.ends_at,p.parental_rating FROM tv_programmes p JOIN tv_channels c ON c.id=p.channel_id WHERE p.starts_at >= NOW() - INTERVAL \'1 day\' ORDER BY p.starts_at LIMIT 500'); res.json({programmes:result.rows}); } catch(e){next(e);}
+});
+app.post('/api/admin/programmes', adminOnly, async (req,res,next)=>{
+  try {
+    const channelId=Number(req.body?.channelId),title=String(req.body?.title||'').trim().slice(0,180),synopsis=String(req.body?.synopsis||'').trim().slice(0,1000)||null;
+    const starts=new Date(req.body?.startsAt),ends=new Date(req.body?.endsAt),rating=String(req.body?.parentalRating||'G').toUpperCase();
+    if(!Number.isInteger(channelId)||channelId<1||!title||!Number.isFinite(starts.getTime())||!Number.isFinite(ends.getTime())||ends<=starts||!TV_RATINGS.includes(rating))return res.status(400).json({error:'Enter a channel, title, valid start/end times and rating.'});
+    const result=await pool.query('INSERT INTO tv_programmes(channel_id,title,synopsis,starts_at,ends_at,parental_rating) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,title,starts_at,ends_at',[channelId,title,synopsis,starts.toISOString(),ends.toISOString(),rating]);
+    res.status(201).json({programme:result.rows[0]});
+  } catch(e){next(e);}
+});
 app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
 
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
