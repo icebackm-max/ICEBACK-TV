@@ -49,13 +49,13 @@
 <input id="payment-grace" type="number" min="0" max="7" value="1" placeholder="Grace days">
 <button class="btn btn-primary" type="submit">Save payment settings</button></form><div id="payment-settings-message" class="admin-message"></div>
 <h3>Subscription package</h3><form id="payment-package-form" class="admin-form" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-<input id="package-name" required placeholder="Package name" value="ICEBACK 30 Days">
+<input id="package-id" type="hidden"><input id="package-name" required placeholder="Package name" value="ICEBACK 30 Days">
 <input id="package-description" placeholder="Description" value="30-day access for up to 2 TVs">
 <input id="package-price" type="number" min="0.01" step="0.01" required placeholder="Price">
 <input id="package-currency" maxlength="3" value="USD" required placeholder="Currency">
 <input id="package-days" type="number" min="1" max="3650" value="30" required placeholder="Days">
 <input id="package-devices" type="number" min="1" max="20" value="2" required placeholder="TVs allowed">
 <label style="display:flex;align-items:center;gap:8px"><input id="package-active" type="checkbox" style="width:auto"> Make available for purchase</label>
-<button class="btn btn-primary" type="submit">Save package</button></form><div id="package-message" class="admin-message"></div><div class="table-scroll"><table class="admin-table"><thead><tr><th>Package</th><th>Price</th><th>Duration</th><th>TVs</th><th>Available</th></tr></thead><tbody id="payment-packages-body"></tbody></table></div>
+<button class="btn btn-primary" type="submit">Save package</button></form><div id="package-message" class="admin-message"></div><div class="table-scroll"><table class="admin-table"><thead><tr><th>Package</th><th>Price</th><th>Duration</th><th>TVs</th><th>Available</th><th>Action</th></tr></thead><tbody id="payment-packages-body"></tbody></table></div>
 <h3>Payment review queue</h3><p style="font-size:11px;color:#9698a8">Check the actual EcoCash or OneMoney merchant transaction before approving. Approving a new order creates a key shown once; renewals extend the linked key.</p><div class="table-scroll"><table class="admin-table"><thead><tr><th>Customer</th><th>Method / reference</th><th>Package</th><th>Amount</th><th>Order</th><th>Review</th></tr></thead><tbody id="payment-orders-body"><tr><td colspan="6">Loading…</td></tr></tbody></table></div><div id="payment-review-message" class="admin-message"></div></section><section class="admin-panel"><h2>Access key management</h2><div class="table-scroll"><table class="admin-table"><thead><tr><th>ID</th><th>Label</th><th>Status</th><th>Expires</th><th>Devices allowed</th><th>Action</th></tr></thead><tbody id="keys-body"><tr><td colspan="6">Loading…</td></tr></tbody></table></div></section>
 </main><script src="/admin.js" defer></script></body></html>
