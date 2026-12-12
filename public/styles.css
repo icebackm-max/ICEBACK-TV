@@ -12,3 +12,5 @@
   button,a,.category-card,.device-card{transition:outline-color .15s,transform .15s}
   button:focus,a:focus{transform:scale(1.025)}
 }
+
+.visitor-counter{color:#9698a8;font-size:11px}.visitor-counter b{color:#c9bcff;font-weight:700}
