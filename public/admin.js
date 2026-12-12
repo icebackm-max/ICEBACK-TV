@@ -1,0 +1,64 @@
+const $ = (s) => document.querySelector(s);
+let secret = sessionStorage.getItem('iceback-admin-key') || '';
+const authHeaders = () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + secret });
+async function api(url, options = {}) {
+  const response = await fetch(url, { ...options, headers: { ...authHeaders(), ...(options.headers || {}) } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Request failed.');
+  return data;
+}
+function showDashboard() {
+  $('#login-view').hidden = true;
+  $('#dashboard').hidden = false;
+  refresh();
+}
+async function refresh() {
+  try {
+    const [stats, keys] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys')]);
+    $('#total-keys').textContent = stats.total_keys;
+    $('#active-keys').textContent = stats.active_keys;
+    $('#inactive-keys').textContent = stats.inactive_keys;
+    $('#registered-devices').textContent = stats.registered_devices;
+    $('#keys-body').innerHTML = keys.keys.map(k => {
+      const expired = k.expires_at && new Date(k.expires_at) <= new Date();
+      const status = k.status === 'revoked' ? 'Revoked' : expired ? 'Expired' : 'Active';
+      return '<tr><td>' + k.id + '</td><td>' + escapeHtml(k.label || '—') + '</td><td>' + status + '</td><td>' + (k.expires_at ? new Date(k.expires_at).toLocaleString() : 'Lifetime') + '</td><td>' + k.max_devices + '</td><td>' + (status === 'Active' ? '<button class="danger" data-revoke="' + k.id + '">Revoke</button>' : '—') + '</td></tr>';
+    }).join('') || '<tr><td colspan="6">No keys created yet.</td></tr>';
+  } catch (error) {
+    $('#login-message').textContent = error.message;
+    $('#dashboard').hidden = true;
+    $('#login-view').hidden = false;
+    sessionStorage.removeItem('iceback-admin-key');
+  }
+}
+function escapeHtml(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+$('#admin-login').addEventListener('click', async () => {
+  secret = $('#admin-secret').value.trim();
+  sessionStorage.setItem('iceback-admin-key', secret);
+  try { await api('/api/admin/overview'); showDashboard(); }
+  catch (e) { $('#login-message').textContent = e.message; sessionStorage.removeItem('iceback-admin-key'); }
+});
+$('#logout').addEventListener('click', () => { secret = ''; sessionStorage.removeItem('iceback-admin-key'); $('#dashboard').hidden = true; $('#login-view').hidden = false; });
+$('#create-key').addEventListener('submit', async event => {
+  event.preventDefault();
+  const output = $('#created-key');
+  try {
+    const expiryValue = $('#key-expiry').value;
+    const result = await api('/api/admin/keys', { method: 'POST', body: JSON.stringify({
+      label: $('#key-label').value,
+      expiresAt: expiryValue ? new Date(expiryValue).toISOString() : null,
+      maxDevices: Number($('#key-devices').value)
+    }) });
+    output.textContent = 'NEW KEY (copy now): ' + result.code + ' — it will not be shown again.';
+    output.className = 'admin-message success';
+    $('#key-label').value = '';
+    await refresh();
+  } catch (e) { output.textContent = e.message; }
+});
+$('#keys-body').addEventListener('click', async event => {
+  const button = event.target.closest('[data-revoke]');
+  if (!button || !confirm('Revoke this access key?')) return;
+  try { await api('/api/admin/keys/' + button.dataset.revoke + '/revoke', { method: 'POST' }); await refresh(); }
+  catch (e) { alert(e.message); }
+});
+if (secret) { $('#admin-secret').value = secret; api('/api/admin/overview').then(showDashboard).catch(() => sessionStorage.removeItem('iceback-admin-key')); }
