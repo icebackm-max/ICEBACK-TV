@@ -44,15 +44,27 @@ $('#create-key').addEventListener('submit', async event => {
   event.preventDefault();
   const output = $('#created-key');
   try {
-    const expiryValue = $('#key-expiry').value;
+    const daysValue = $('#key-days').value.trim();
+    const expiryValue = $('#key-expiry').value.trim();
+    if (daysValue && expiryValue) throw new Error('Choose validity days OR a date and time, not both.');
+    let expiresAt = null;
+    if (expiryValue) {
+      const parsed = new Date(expiryValue);
+      if (Number.isNaN(parsed.getTime())) throw new Error('Enter a readable date and time, e.g. 3 November 2026 8:00 PM.');
+      if (parsed <= new Date()) throw new Error('Expiry date and time must be in the future.');
+      expiresAt = parsed.toISOString();
+    }
     const result = await api('/api/admin/keys', { method: 'POST', body: JSON.stringify({
       label: $('#key-label').value,
-      expiresAt: expiryValue ? new Date(expiryValue).toISOString() : null,
+      expiresAt,
+      expiresInDays: daysValue ? Number(daysValue) : null,
       maxDevices: Number($('#key-devices').value)
     }) });
     output.textContent = 'NEW KEY (copy now): ' + result.code + ' — it will not be shown again.';
     output.className = 'admin-message success';
     $('#key-label').value = '';
+    $('#key-days').value = '';
+    $('#key-expiry').value = '';
     await refresh();
   } catch (e) { output.textContent = e.message; }
 });
@@ -63,4 +75,5 @@ $('#keys-body').addEventListener('click', async event => {
   try { await api('/api/admin/keys/' + button.dataset.revoke + '/revoke', { method: 'POST' }); await refresh(); }
   catch (e) { alert(e.message); }
 });
-if (secret) { $('#admin-secret').value = secret; api('/api/admin/overview').then(showDashboard).catch(() => sessionStorage.removeItem('iceback-admin-key')); }
+if (secret) { $('#admin-secret').value = secret; api('/api/admin/overview').then(showDashboard).catch(() => { secret = ''; sessionStorage.removeItem('iceback-admin-key'); }); }
+$('#admin-secret').addEventListener('keydown', event => { if (event.key === 'Enter') $('#admin-login').click(); });

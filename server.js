@@ -148,6 +148,7 @@ app.get('/api/catalogue', (_req, res) => res.json({
 }));
 app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
 
+app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
 app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
   try {
     const result = await pool.query(`SELECT
@@ -182,7 +183,9 @@ app.post('/api/admin/keys', adminOnly, async (req, res, next) => {
   try {
     const label = String(req.body?.label || '').trim().slice(0, 100);
     const maxDevices = Number(req.body?.maxDevices || 1);
-    const expiresAt = req.body?.expiresAt ? new Date(req.body.expiresAt) : null;
+    const days = req.body?.expiresInDays === undefined || req.body?.expiresInDays === null || req.body?.expiresInDays === '' ? null : Number(req.body.expiresInDays);
+    const expiresAt = days !== null ? new Date(Date.now() + days * 86400000) : (req.body?.expiresAt ? new Date(req.body.expiresAt) : null);
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 36500)) return res.status(400).json({ error: 'Validity days must be a whole number from 1 to 36500.' });
     if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return res.status(400).json({ error: 'maxDevices must be between 1 and 20.' });
     if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date())) return res.status(400).json({ error: 'Expiry must be a future date.' });
     const code = 'ICE-' + crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{1,4}/g).join('-');
