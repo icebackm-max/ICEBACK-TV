@@ -234,11 +234,12 @@ CREATE TABLE IF NOT EXISTS public.payment_notification_queue (
   access_key_id BIGINT NOT NULL REFERENCES public.access_keys(id) ON DELETE CASCADE,
   payment_order_id BIGINT REFERENCES public.payment_orders(id) ON DELETE SET NULL,
   phone TEXT NOT NULL,
+  expiry_date DATE NOT NULL,
   reminder_code TEXT NOT NULL CHECK (reminder_code IN ('7_days','3_days','1_day','expiry_day','grace_ending')),
   status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sent','failed')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   sent_at TIMESTAMPTZ,
-  UNIQUE(access_key_id,reminder_code,phone)
+  UNIQUE(access_key_id,expiry_date,reminder_code,phone)
 );
 CREATE INDEX IF NOT EXISTS idx_payment_notification_queue_status ON public.payment_notification_queue(status,created_at);
 
