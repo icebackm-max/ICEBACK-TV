@@ -284,6 +284,42 @@ app.post('/api/streamers/login', streamerLoginLimit, async (req, res, next) => {
     res.json({ token: streamerToken(user), user, message: 'You are signed in.' });
   } catch (error) { next(error); }
 });
+app.get('/api/creator/submissions', streamerOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      'SELECT id,title,content_type,category,synopsis,release_date,poster_url,trailer_url,playback_url,status,review_note,created_at,reviewed_at FROM creator_submissions WHERE creator_id=$1 ORDER BY created_at DESC LIMIT 100',
+      [req.streamer.id]
+    );
+    res.json({ submissions: result.rows });
+  } catch (error) { next(error); }
+});
+app.post('/api/creator/submissions', streamerOnly, async (req, res, next) => {
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 180);
+    const contentType = String(req.body?.contentType || '').trim().toLowerCase();
+    const category = String(req.body?.category || 'Zimbabwean drama').trim().slice(0, 80);
+    const synopsis = String(req.body?.synopsis || '').trim().slice(0, 3000);
+    const releaseDate = req.body?.releaseDate ? new Date(req.body.releaseDate) : null;
+    const posterUrl = String(req.body?.posterUrl || '').trim() || null;
+    const trailerUrl = String(req.body?.trailerUrl || '').trim() || null;
+    const playbackUrl = String(req.body?.playbackUrl || '').trim() || null;
+    const rightsConfirmed = req.body?.rightsConfirmed === true;
+    const validHttps = value => { if (!value) return true; try { return new URL(value).protocol === 'https:'; } catch { return false; } };
+    if (title.length < 2) return res.status(400).json({ error: 'Enter a title.' });
+    if (!['movie','series','episode'].includes(contentType)) return res.status(400).json({ error: 'Choose a movie, series or episode.' });
+    if (synopsis.length < 20) return res.status(400).json({ error: 'Synopsis must contain at least 20 characters.' });
+    if (!releaseDate || Number.isNaN(releaseDate.getTime())) return res.status(400).json({ error: 'Enter a valid release date.' });
+    if (!posterUrl) return res.status(400).json({ error: 'Add an HTTPS poster image URL.' });
+    if (!playbackUrl) return res.status(400).json({ error: 'Add an HTTPS preview or playback URL for review.' });
+    if (!validHttps(posterUrl) || !validHttps(trailerUrl) || !validHttps(playbackUrl)) return res.status(400).json({ error: 'Poster, trailer and playback links must use HTTPS.' });
+    if (!rightsConfirmed) return res.status(400).json({ error: 'Confirm that you own or are authorised to submit and distribute this content.' });
+    const result = await pool.query(
+      'INSERT INTO creator_submissions(creator_id,title,content_type,category,synopsis,release_date,poster_url,trailer_url,playback_url,rights_confirmed) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,title,status,created_at',
+      [req.streamer.id,title,contentType,category,synopsis,releaseDate.toISOString().slice(0,10),posterUrl,trailerUrl,playbackUrl,rightsConfirmed]
+    );
+    res.status(201).json({ submission: result.rows[0], message: 'Your submission is in the ICEBACK review queue.' });
+  } catch (error) { next(error); }
+});
 app.get('/api/streamers/me', streamerOnly, async (req, res) => res.json({ user: req.streamer, streamerLabel: 'ICEBACK STREAMERS' }));
 app.post('/api/streamers/heartbeat', streamerOnly, async (req, res, next) => {
   try {
@@ -362,6 +398,27 @@ app.post('/api/community/posts/:id/share', streamerOnly, async (req, res, next) 
 
 app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
 
+app.get('/api/admin/creator-submissions', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      'SELECT s.id,s.title,s.content_type,s.category,s.synopsis,s.release_date,s.poster_url,s.trailer_url,s.playback_url,s.status,s.rights_confirmed,s.created_at,s.review_note,u.username,u.display_name,u.email FROM creator_submissions s JOIN streamer_users u ON u.id=s.creator_id ORDER BY CASE WHEN s.status=\'pending\' THEN 0 ELSE 1 END,s.created_at DESC LIMIT 300'
+    );
+    res.json({ submissions: result.rows });
+  } catch (error) { next(error); }
+});
+app.patch('/api/admin/creator-submissions/:id', adminOnly, async (req, res, next) => {
+  try {
+    const status = String(req.body?.status || '').toLowerCase();
+    const reviewNote = String(req.body?.reviewNote || '').trim().slice(0, 1000) || null;
+    if (!['approved','rejected','pending'].includes(status)) return res.status(400).json({ error: 'Choose approved, rejected or pending.' });
+    const result = await pool.query(
+      'UPDATE creator_submissions SET status=$2,review_note=$3,reviewed_at=CASE WHEN $2=\'pending\' THEN NULL ELSE NOW() END,updated_at=NOW() WHERE id=$1 RETURNING id,status,review_note,reviewed_at',
+      [req.params.id,status,reviewNote]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Creator submission not found.' });
+    res.json({ submission: result.rows[0] });
+  } catch (error) { next(error); }
+});
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
 app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
   try {
