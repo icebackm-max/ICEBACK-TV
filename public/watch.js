@@ -20,6 +20,24 @@ let activeFilter = 'all';
 let activeChannelCategory = 'all';
 let kidsMode = false;
 let hlsInstance = null;
+let qualityMode = localStorage.getItem('iceback-quality-mode') || 'auto';
+const qualitySelect = document.querySelector('#quality-mode');
+if (qualitySelect) qualitySelect.value = qualityMode;
+function applyQualityMode() {
+  if (!hlsInstance || !hlsInstance.levels?.length) return;
+  const levels = hlsInstance.levels;
+  if (qualityMode === 'auto') { hlsInstance.autoLevelCapping = -1; hlsInstance.currentLevel = -1; return; }
+  const maxHeight = qualityMode === 'saver' ? 480 : 1080;
+  let cap = -1;
+  levels.forEach((level,index) => { if ((level.height || 0) <= maxHeight && (cap < 0 || level.height >= levels[cap].height)) cap=index; });
+  if (cap < 0) cap = 0;
+  hlsInstance.autoLevelCapping = cap;
+  hlsInstance.currentLevel = -1;
+}
+qualitySelect?.addEventListener('change', () => {
+  qualityMode = qualitySelect.value; localStorage.setItem('iceback-quality-mode',qualityMode); applyQualityMode();
+  document.querySelector('#player-message').textContent = qualityMode==='saver'?'Data saver selected. Stream quality depends on the provider.':qualityMode==='hd'?'HD selected (up to 1080p where available).':'Automatic quality selected.';
+});
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 async function memberApi(url) {
   const response = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
@@ -53,7 +71,8 @@ async function playTitle(id) {
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = url;
     } else if (window.Hls && Hls.isSupported() && /\.m3u8(?:$|\?)/i.test(url)) {
-      hlsInstance = new Hls();
+      hlsInstance = new Hls({ capLevelToPlayerSize: true, maxBufferLength: qualityMode==='saver' ? 12 : 30, startLevel: -1 });
+      hlsInstance.on(Hls.Events.MANIFEST_PARSED, applyQualityMode);
       hlsInstance.loadSource(url);
       hlsInstance.attachMedia(video);
       hlsInstance.on(Hls.Events.ERROR, (_event, info) => {
@@ -102,7 +121,7 @@ async function playChannel(id) {
     const url = data.playbackUrl;
     if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = url;
     else if (window.Hls && Hls.isSupported() && /\\.m3u8(?:$|\\?)/i.test(url)) {
-      hlsInstance = new Hls(); hlsInstance.loadSource(url); hlsInstance.attachMedia(video);
+      hlsInstance = new Hls({ capLevelToPlayerSize: true, maxBufferLength: qualityMode==='saver' ? 12 : 30, startLevel: -1 }); hlsInstance.on(Hls.Events.MANIFEST_PARSED, applyQualityMode); hlsInstance.loadSource(url); hlsInstance.attachMedia(video);
       hlsInstance.on(Hls.Events.ERROR, (_event, info) => { if (info.fatal) document.querySelector('#player-message').textContent = 'Channel unavailable. Check the provider stream and CORS permissions.'; });
     } else video.src = url;
     video.play().then(() => { document.querySelector('#player-message').textContent = ''; }).catch(() => { document.querySelector('#player-message').textContent = 'Press play to start the channel.'; });
