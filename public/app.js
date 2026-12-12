@@ -1,5 +1,13 @@
 const $ = (s) => document.querySelector(s);
 const dialog = $('#key-dialog');
+function speakIcebackWelcome() {
+  if (!('speechSynthesis' in window)) { alert('Voice welcome is not supported by this browser.'); return; }
+  window.speechSynthesis.cancel();
+  const speech = new SpeechSynthesisUtterance('Welcome to ICEBACK TV. Your world of entertainment starts here. Discover movies, series, live channels and stories from Zimbabwe and around the world. Thank you for choosing ICEBACK TV. Sit back, relax and enjoy the show.');
+  speech.lang = 'en-US'; speech.rate = 0.94; speech.pitch = 1.02;
+  window.speechSynthesis.speak(speech);
+}
+$('#welcome-voice')?.addEventListener('click', speakIcebackWelcome);
 const openDialog = () => dialog.showModal();
 $('#open-key').addEventListener('click', openDialog);
 $('#hero-key').addEventListener('click', openDialog);
@@ -46,7 +54,7 @@ $('#activate-form').addEventListener('submit', async (event) => {
     localStorage.setItem('iceback-session', data.token);
     message.textContent = 'Access activated. Opening your ICEBACK TV membership…';
     message.className = 'success';
-    window.location.assign('/watch.html');
+    window.location.assign('/watch.html?welcome=1');
   } catch (error) {
     message.textContent = error.message + ' Need help? Contact support below.';
   } finally { button.disabled = false; }
