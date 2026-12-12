@@ -438,8 +438,8 @@ app.post('/api/admin/waitlist/:id/notified', adminOnly, async (req, res, next) =
 app.post('/api/admin/keys', adminOnly, async (req, res, next) => {
   try {
     const label = String(req.body?.label || '').trim().slice(0, 100);
-    const maxDevices = Number(req.body?.maxDevices || 1);
-    const days = req.body?.expiresInDays === undefined || req.body?.expiresInDays === null || req.body?.expiresInDays === '' ? null : Number(req.body.expiresInDays);
+    const maxDevices = Number(req.body?.maxDevices ?? 2);
+    const days = req.body?.expiresInDays === undefined ? 30 : (req.body?.expiresInDays === null || req.body?.expiresInDays === '' ? null : Number(req.body.expiresInDays));
     const expiresAt = days !== null ? new Date(Date.now() + days * 86400000) : (req.body?.expiresAt ? new Date(req.body.expiresAt) : null);
     if (days !== null && (!Number.isInteger(days) || days < 1 || days > 36500)) return res.status(400).json({ error: 'Validity days must be a whole number from 1 to 36500.' });
     if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return res.status(400).json({ error: 'maxDevices must be between 1 and 20.' });
