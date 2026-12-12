@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a12"><title>Submit your story — ICEBACK TV</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+.creator-wrap{width:min(900px,calc(100% - 32px));margin:38px auto 80px}
+.creator-card{background:#121522;border:1px solid #303348;border-radius:18px;padding:26px;margin:18px 0}
+.creator-card h1{font:600 clamp(30px,5vw,48px) var(--display);margin:10px 0}
+.creator-card p,.hint{color:#a7a9ba;line-height:1.65}
+.creator-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.creator-form label{display:grid;gap:6px;color:#c9c8d5;font-size:12px}
+.creator-form input,.creator-form select,.creator-form textarea{width:100%;background:#090a12;color:#fff;border:1px solid #36394c;border-radius:9px;padding:12px;min-width:0}
+.creator-form textarea{min-height:110px;resize:vertical}
+.creator-form .wide{grid-column:1/-1}
+.creator-form .rights{display:flex;align-items:flex-start;gap:10px;line-height:1.5}
+.creator-form .rights input{width:auto;margin-top:3px}
+.creator-list{display:grid;gap:10px}
+.creator-submission{padding:14px;border:1px solid #303348;border-radius:12px;background:#0d101a}
+.creator-submission small{color:#a7a9ba}
+.creator-message{min-height:22px;color:#b7a5ff}
+@media(max-width:620px){.creator-form{grid-template-columns:1fr}.creator-form .wide{grid-column:auto}.creator-card{padding:18px}}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark">I</span><span>ICEBACK<span class="brand-light"> TV</span></span></a><div class="header-actions"><a class="btn btn-outline" href="/streamers.html">ICEBACK STREAMERS</a></div></header>
+<main class="creator-wrap">
+<section class="creator-card">
+<div class="eyebrow">ICEBACK ORIGINALS · CREATOR PROGRAMME</div>
+<h1>Bring your story to <span style="color:#b5a5ff">the screen.</span></h1>
+<p>Submit Zimbabwean films, dramas and series for editorial review. You must own the content or have written permission to submit and distribute it. A submission is not a guarantee of acceptance or publication.</p>
+<p class="hint">Sign in to your ICEBACK STREAMERS account first. Your sign-in is shared between these pages on this browser.</p>
+<a class="btn btn-outline" href="/streamers.html">Sign in / create creator account ↗</a>
+</section>
+<section class="creator-card">
+<h2>Submit a film or series</h2>
+<form id="creator-form" class="creator-form">
+<label>Title<input name="title" maxlength="180" required placeholder="Name of your drama or film"></label>
+<label>Format<select name="contentType" required><option value="movie">Movie</option><option value="series">Series</option><option value="episode">Episode</option></select></label>
+<label>Category<input name="category" maxlength="80" value="Zimbabwean drama" required></label>
+<label>Release date<input name="releaseDate" type="date" required></label>
+<label class="wide">Synopsis<textarea name="synopsis" minlength="20" maxlength="3000" required placeholder="Tell us about the story (at least 20 characters)"></textarea></label>
+<label class="wide">Poster image URL (HTTPS)<input name="posterUrl" type="url" required placeholder="https://…"></label>
+<label class="wide">Trailer URL (optional)<input name="trailerUrl" type="url" placeholder="https://…"></label>
+<label class="wide">Preview / playback URL (HTTPS)<input name="playbackUrl" type="url" required placeholder="https://…"></label>
+<label class="wide rights"><input name="rightsConfirmed" type="checkbox" required><span>I confirm that I own this content or have permission from the rights holder to submit it to ICEBACK TV for review and possible distribution.</span></label>
+<div class="wide"><button class="btn btn-primary" type="submit">Submit for review ↗</button><p id="creator-message" class="creator-message" role="status"></p></div>
+</form>
+</section>
+<section class="creator-card"><h2>My submissions</h2><div id="my-submissions" class="creator-list"><p class="hint">Sign in to view your submissions.</p></div></section>
+</main>
+<script src="/creators.js" defer></script>
+</body></html>
