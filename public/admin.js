@@ -14,12 +14,15 @@ function showDashboard() {
 }
 async function refresh() {
   try {
-    const [stats, keys, waitlist, catalogue] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue')]);
+    const [stats, keys, waitlist, catalogue, channels, programmes] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes')]);
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;
     $('#registered-devices').textContent = stats.registered_devices;
     $('#content-body').innerHTML = catalogue.items.map(item => '<tr><td>' + escapeHtml(item.title) + '</td><td>' + escapeHtml(item.content_type) + '</td><td>' + escapeHtml(item.category || '—') + '</td><td>' + (item.playback_url ? 'Configured' : 'Missing') + '</td><td>' + (item.is_published ? 'Yes' : 'No') + '</td><td><button class="danger" data-toggle-content="' + item.id + '" data-published="' + (!item.is_published) + '">' + (item.is_published ? 'Unpublish' : 'Publish') + '</button> <button class="danger" data-delete-content="' + item.id + '">Delete</button></td></tr>').join('') || '<tr><td colspan="6">No catalogue items yet.</td></tr>';
+    $('#channels-body').innerHTML = channels.channels.map(c => '<tr><td>' + (c.channel_number || '—') + '</td><td>' + escapeHtml(c.name) + '</td><td>' + escapeHtml(c.category) + '</td><td>' + escapeHtml(c.parental_rating) + '</td><td>' + (c.playback_url ? 'Configured' : 'Missing') + '</td><td>' + (c.is_published ? 'Yes' : 'No') + '</td><td><button class="danger" data-toggle-channel="' + c.id + '" data-published="' + (!c.is_published) + '">' + (c.is_published ? 'Unpublish' : 'Publish') + '</button> <button class="danger" data-delete-channel="' + c.id + '">Delete</button></td></tr>').join('') || '<tr><td colspan="7">No channels added yet.</td></tr>';
+    $('#programme-channel').innerHTML = '<option value="">Choose channel</option>' + channels.channels.map(c => '<option value="' + c.id + '">' + escapeHtml(c.name) + '</option>').join('');
+    $('#programmes-body').innerHTML = programmes.programmes.map(p => '<tr><td>' + escapeHtml(p.channel_name) + '</td><td>' + escapeHtml(p.title) + '</td><td>' + new Date(p.starts_at).toLocaleString() + '</td><td>' + new Date(p.ends_at).toLocaleString() + '</td><td>' + escapeHtml(p.parental_rating) + '</td></tr>').join('') || '<tr><td colspan="5">No schedule items added yet.</td></tr>';
     $('#waitlist-body').innerHTML = waitlist.customers.map(c => '<tr><td>' + escapeHtml(c.customer_name) + '</td><td>' + escapeHtml(c.phone) + '</td><td>' + (c.interest === 'android_apk' ? 'Android APK' : 'Smart TV') + '</td><td>' + escapeHtml([c.tv_brand, c.tv_model].filter(Boolean).join(' / ') || '—') + '</td><td>' + new Date(c.created_at).toLocaleDateString() + '</td><td>' + (c.notified_at ? 'Notified' : 'Waiting') + '</td><td>' + (c.notified_at ? '—' : '<button class="danger" data-notified="' + c.id + '">Mark notified</button>') + '</td></tr>').join('') || '<tr><td colspan="7">No notification requests yet.</td></tr>';
     $('#keys-body').innerHTML = keys.keys.map(k => {
       const expired = k.expires_at && new Date(k.expires_at) <= new Date();
@@ -75,6 +78,50 @@ $('#keys-body').addEventListener('click', async event => {
   if (!button || !confirm('Revoke this access key?')) return;
   try { await api('/api/admin/keys/' + button.dataset.revoke + '/revoke', { method: 'POST' }); await refresh(); }
   catch (e) { alert(e.message); }
+});
+$('#channel-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = $('#channel-message');
+  try {
+    const result = await api('/api/admin/channels', { method: 'POST', body: JSON.stringify({
+      name: $('#channel-name').value, channelNumber: $('#channel-number').value,
+      category: $('#channel-category').value, parentalRating: $('#channel-rating').value,
+      logoUrl: $('#channel-logo').value, playbackUrl: $('#channel-stream').value,
+      sortOrder: Number($('#channel-order').value), description: $('#channel-description').value,
+      isPublished: $('#channel-publish').checked
+    }) });
+    message.textContent = 'Added channel: ' + result.channel.name;
+    message.className = 'admin-message success';
+    event.currentTarget.reset();
+    $('#channel-order').value = '100';
+    await refresh();
+  } catch (error) { message.textContent = error.message; }
+});
+$('#channels-body').addEventListener('click', async event => {
+  const toggle = event.target.closest('[data-toggle-channel]');
+  const remove = event.target.closest('[data-delete-channel]');
+  try {
+    if (toggle) await api('/api/admin/channels/' + toggle.dataset.toggleChannel, { method: 'PATCH', body: JSON.stringify({ isPublished: toggle.dataset.published === 'true' }) });
+    if (remove && confirm('Delete this channel and its TV guide schedule?')) await api('/api/admin/channels/' + remove.dataset.deleteChannel, { method: 'DELETE' });
+    await refresh();
+  } catch (error) { alert(error.message); }
+});
+$('#programme-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = $('#programme-message');
+  try {
+    const result = await api('/api/admin/programmes', { method: 'POST', body: JSON.stringify({
+      channelId: $('#programme-channel').value, title: $('#programme-title').value,
+      synopsis: $('#programme-synopsis').value,
+      startsAt: new Date($('#programme-start').value).toISOString(),
+      endsAt: new Date($('#programme-end').value).toISOString(),
+      parentalRating: $('#programme-rating').value
+    }) });
+    message.textContent = 'Schedule added: ' + result.programme.title;
+    message.className = 'admin-message success';
+    event.currentTarget.reset();
+    await refresh();
+  } catch (error) { message.textContent = error.message; }
 });
 $('#content-form').addEventListener('submit', async event => {
   event.preventDefault();
