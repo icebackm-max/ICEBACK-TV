@@ -25,12 +25,12 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: {
   directives: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'"],
+    scriptSrc: ["'self'", 'https://cdn.jsdelivr.net'],
     styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
     imgSrc: ["'self'", 'data:', 'https:'],
     mediaSrc: ["'self'", 'https:'],
-    connectSrc: ["'self'"],
+    connectSrc: ["'self'", 'https:'],
     frameAncestors: ["'none'"]
   }
 } }));
