@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#090a12">
   <title>Your ICEBACK TV — Membership</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/channel-home.css">
   <style>
     body{min-height:100vh;background:#090a12;color:#f7f7fb}
     .member-wrap{width:min(1100px,calc(100% - 40px));margin:70px auto}
@@ -39,7 +40,20 @@
     <a class="brand" href="/"><span class="brand-mark">I</span><span>ICEBACK<span class="brand-light"> TV</span></span></a>
     <div class="header-actions"><button class="btn btn-ghost" id="member-logout">Sign out</button></div>
   </header>
-  <main class="member-wrap"><div id="first-welcome" class="welcome-banner"><strong>Welcome to ICEBACK TV!</strong><br>Your entertainment experience is ready. Press the button to hear your welcome message.</div>
+  <main class="member-wrap">
+    <section id="first-welcome" class="welcome-banner" aria-labelledby="welcome-title">
+      <div class="welcome-copy">
+        <span class="welcome-kicker">YOUR SCREEN. YOUR STORIES.</span>
+        <h2 id="welcome-title">Welcome to <span>ICEBACK STREAMERS</span></h2>
+        <p>Your entertainment starts here. Explore movies, series and live channels in one place.</p>
+        <div class="welcome-actions">
+          <button class="btn btn-primary btn-large" id="go-home-channels" type="button">Go to Home Channels <span aria-hidden="true">→</span></button>
+          <button class="btn btn-outline" id="welcome-voice-replay" type="button">▶ Hear welcome again</button>
+        </div>
+        <p id="welcome-voice-message" class="welcome-voice-status" aria-live="polite">Tap Go to Home Channels to begin your welcome.</p>
+      </div>
+      <div class="welcome-art" aria-hidden="true"><div class="welcome-orbit"></div><div class="welcome-screen"><span>ICEBACK</span><strong>STREAMERS</strong><small>ENTERTAINMENT • YOUR WAY</small></div><i class="welcome-spark spark-one">✦</i><i class="welcome-spark spark-two">✧</i></div>
+    </section>
     <section class="member-hero">
       <div class="member-status">● MEMBERSHIP ACTIVE</div><button class="btn btn-outline" id="member-welcome-voice" type="button">▶ Hear your ICEBACK welcome</button><p id="welcome-voice-message" class="muted" aria-live="polite"></p>
       <h1>Welcome to your<br><span>ICEBACK TV.</span></h1>
@@ -47,11 +61,11 @@
       <div class="member-actions"><a class="btn btn-primary btn-large" href="/">Back to home</a><a class="btn btn-outline btn-large" href="https://wa.me/263788377887?text=Hello%20ICEBACK%20TV%2C%20I%20need%20membership%20support." target="_blank" rel="noopener">Get support ↗</a></div>
     </section>
     <section class="library">
-      <div class="library-head"><div><div class="member-status">YOUR ENTERTAINMENT</div><h2>Explore the catalogue</h2></div><input id="catalogue-search" type="search" placeholder="Search titles…"></div>
+      <div class="library-head"><div><div class="member-status">MOVIES & SERIES</div><h2>Explore the catalogue</h2><p class="channel-subtitle">Discover films and series available in the ICEBACK library.</p></div><input id="catalogue-search" type="search" placeholder="Search titles…"></div>
       <div class="library-filters"><button class="active" data-filter="all">All</button><button data-filter="movie">Movies</button><button data-filter="series">Series</button><button data-filter="live">Live TV</button></div>
       <div id="catalogue-grid" class="catalogue-grid"><p class="muted">Loading your catalogue…</p></div>
-<section class="channel-library">
-  <div class="library-head"><div><div class="member-status">ICEBACK TV CHANNELS</div><h2>Live television</h2></div><label class="kids-toggle"><input type="checkbox" id="kids-mode"> Kids safe mode</label></div>
+<section class="channel-library" id="channel-library">
+  <div class="library-head"><div><div class="member-status">ICEBACK TV CHANNELS</div><h2>Find your next <span class="channel-heading-accent">favourite.</span></h2><p class="channel-subtitle">Live television, local stories and entertainment for every mood.</p></div><label class="kids-toggle"><input type="checkbox" id="kids-mode"> Kids safe mode</label></div>
   <div class="channel-filters" id="channel-filters"><button class="active" data-channel-category="all">All channels</button><button data-channel-category="kids">Kids</button><button data-channel-category="family">Family</button><button data-channel-category="indian">Indian</button><button data-channel-category="action">Action</button><button data-channel-category="movies">Movies</button><button data-channel-category="news">News</button><button data-channel-category="sports">Sports</button><button data-channel-category="music">Music</button><button data-channel-category="documentary">Documentary</button><button data-channel-category="lifestyle">Lifestyle</button><button data-channel-category="religion">Religion</button><button data-channel-category="documentary">Documentary</button><button data-channel-category="zimbabwe">Zimbabwe</button></div>
   <div id="channel-grid" class="channel-grid"><p class="muted">Loading channels…</p></div>
   <div class="guide-panel"><h3 id="guide-heading">TV Guide</h3><div id="guide-list" class="guide-list"><p class="muted">Choose a channel to see its schedule.</p></div></div>
