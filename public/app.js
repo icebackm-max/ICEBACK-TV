@@ -34,8 +34,9 @@ $('#activate-form').addEventListener('submit', async (event) => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Activation failed.');
     localStorage.setItem('iceback-session', data.token);
-    message.textContent = 'Access activated successfully. Your device is now registered.';
+    message.textContent = 'Access activated. Opening your ICEBACK TV membership…';
     message.className = 'success';
+    window.location.assign('/watch.html');
   } catch (error) {
     message.textContent = error.message + ' Need help? Contact support below.';
   } finally { button.disabled = false; }
