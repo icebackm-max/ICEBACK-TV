@@ -8,16 +8,16 @@
   // Do not count visits to the private admin control room.
   if (!location.pathname.startsWith('/admin')) {
     fetch('/api/community/visit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ visitorId, page: location.pathname || '/' }),
-      keepalive: true
-    }).catch(() => {});
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitorId, page: location.pathname || '/' }), keepalive: true
+    }).catch(() => {}).finally(() => loadVisitorCount());
   }
-  const count = document.querySelector('#visitor-count');
-  if (count) {
+  function loadVisitorCount() {
+    const count = document.querySelector('#visitor-count');
+    if (!count) return;
     fetch('/api/community/stats').then(r => r.json()).then(data => {
       count.textContent = Number(data.total_visitors || 0).toLocaleString();
     }).catch(() => { count.textContent = '—'; });
   }
+  if (location.pathname.startsWith('/admin')) loadVisitorCount();
 })();
