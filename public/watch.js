@@ -1,14 +1,33 @@
 const token = localStorage.getItem('iceback-session');
 const welcomeVoiceButton = document.querySelector('#member-welcome-voice');
+const welcomeVoiceMessage = document.querySelector('#welcome-voice-message');
+function findFemaleEnglishVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang));
+  const femaleHints = /female|woman|zira|samantha|victoria|karen|susan|hazel|aria|jenny|libby|sonia|google uk english female/i;
+  return english.find(voice => femaleHints.test(voice.name)) || english.find(voice => /google.*english/i.test(voice.name)) || null;
+}
 function speakMemberWelcome() {
-  if (!('speechSynthesis' in window)) { document.querySelector('#welcome-voice-message').textContent='Voice playback is not supported in this browser.'; return; }
+  if (!('speechSynthesis' in window)) {
+    if (welcomeVoiceMessage) welcomeVoiceMessage.textContent='Voice playback is not supported in this browser. You can still enjoy ICEBACK TV.';
+    return;
+  }
   window.speechSynthesis.cancel();
-  const speech = new SpeechSynthesisUtterance('Welcome to ICEBACK TV. Your membership is now active. Explore live television, movies, series and more. Choose a channel, check the TV guide, and enjoy your entertainment. Thank you for being part of ICEBACK TV.');
-  speech.lang='en-US'; speech.rate=0.94; speech.pitch=1.02;
+  const speech = new SpeechSynthesisUtterance('Welcome to ICEBACK STREAMERS. Your entertainment starts now. Explore movies, series and live television, discover local stories, and enjoy your time with ICEBACK. Welcome!');
+  speech.lang='en-US'; speech.rate=0.92; speech.pitch=1.12;
+  const preferredVoice=findFemaleEnglishVoice();
+  if (preferredVoice) speech.voice=preferredVoice;
   window.speechSynthesis.speak(speech);
-  document.querySelector('#welcome-voice-message').textContent='Playing your ICEBACK TV welcome.';
+  if (welcomeVoiceMessage) welcomeVoiceMessage.textContent=preferredVoice ? 'Playing your ICEBACK welcome.' : 'Playing your welcome using the best available English voice on this device.';
 }
 welcomeVoiceButton?.addEventListener('click',speakMemberWelcome);
+document.querySelector('#welcome-voice-replay')?.addEventListener('click',speakMemberWelcome);
+document.querySelector('#go-home-channels')?.addEventListener('click',() => {
+  document.querySelector('#first-welcome')?.classList.remove('visible');
+  speakMemberWelcome();
+  document.querySelector('#channel-library')?.scrollIntoView({behavior:'smooth',block:'start'});
+});
 if(new URLSearchParams(location.search).get('welcome')==='1') document.querySelector('#first-welcome')?.classList.add('visible');
 const detail = document.querySelector('#member-detail');
 const errorBox = document.querySelector('#member-error');
