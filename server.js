@@ -64,7 +64,7 @@ const sessionOnly = async (req, res, next) => {
       [payload.keyId, payload.deviceHash]
     );
     const key = result.rows[0];
-    if (!key || key.status !== 'active' || (key.expires_at && new Date(key.expires_at) <= new Date(Date.now() - 86400000))) {
+    if (!key || key.status !== 'active' || !key.within_grace) {
       return res.status(401).json({ error: 'Access key is expired or inactive.' });
     }
     req.entitlement = key;
@@ -137,7 +137,7 @@ app.post('/api/keys/activate', async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const found = await client.query('SELECT * FROM access_keys WHERE code_hash = $1 FOR UPDATE', [hash(code)]);
+    const found = await client.query("SELECT *, (expires_at IS NULL OR expires_at > NOW() - (COALESCE((SELECT grace_days FROM payment_settings WHERE id=1),1) * INTERVAL '1 day')) AS within_grace FROM access_keys WHERE code_hash = $1 FOR UPDATE", [hash(code)]);
     const key = found.rows[0];
     if (!key || key.status !== 'active' || (key.expires_at && new Date(key.expires_at) <= new Date())) {
       await client.query('ROLLBACK');
