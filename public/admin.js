@@ -14,7 +14,7 @@ function showDashboard() {
 }
 async function refresh() {
   try {
-    const [stats, keys, waitlist, catalogue, channels, programmes, creatorSubmissions] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes'), api('/api/admin/creator-submissions')]);
+    const [stats, keys, waitlist, catalogue, channels, programmes, creatorSubmissions, paymentSummary, paymentOrders, paymentSettings] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes'), api('/api/admin/creator-submissions'), api('/api/admin/payments/summary'), api('/api/admin/payments/orders'), api('/api/admin/payments/settings')]);
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;
@@ -164,4 +164,59 @@ $('#creator-submissions-body').addEventListener('click', async event => {
     await api('/api/admin/creator-submissions/' + button.dataset.reviewSubmission, { method: 'PATCH', body: JSON.stringify({ status, reviewNote: note }) });
     await refresh();
   } catch (error) { alert(error.message); }
+});
+
+$('#payment-settings-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const message=$('#payment-settings-message');
+  try {
+    await api('/api/admin/payments/settings',{method:'PUT',body:JSON.stringify({
+      ecocashNumber:$('#ecocash-number').value,ecocashAccountName:$('#ecocash-name').value,
+      onemoneyNumber:$('#onemoney-number').value,onemoneyAccountName:$('#onemoney-name').value,
+      currency:$('#payment-currency').value,graceDays:Number($('#payment-grace').value)
+    })});
+    message.textContent='Payment receiving details saved.';message.className='admin-message success';await refresh();
+  } catch(e){message.textContent=e.message;}
+});
+$('#payment-package-form').addEventListener('submit', async event => {
+  event.preventDefault();const message=$('#package-message');
+  try {
+    const id=$('#package-id').value;
+    await api('/api/admin/payments/packages',{method:'POST',body:JSON.stringify({
+      id:id?Number(id):null,name:$('#package-name').value,description:$('#package-description').value,
+      price:Number($('#package-price').value),currency:$('#package-currency').value,
+      durationDays:Number($('#package-days').value),maxDevices:Number($('#package-devices').value),
+      isActive:$('#package-active').checked
+    })});
+    message.textContent='Subscription package saved.';message.className='admin-message success';
+    $('#package-id').value='';await refresh();
+  } catch(e){message.textContent=e.message;}
+});
+$('#payment-packages-body').addEventListener('click',event=>{
+  const button=event.target.closest('[data-edit-package]');if(!button)return;
+  api('/api/admin/payments/settings').then(d=>{
+    const p=d.packages.find(x=>String(x.id)===button.dataset.editPackage);if(!p)return;
+    $('#package-id').value=p.id;$('#package-name').value=p.name;$('#package-description').value=p.description||'';
+    $('#package-price').value=p.price;$('#package-currency').value=p.currency;$('#package-days').value=p.duration_days;
+    $('#package-devices').value=p.max_devices;$('#package-active').checked=p.is_active;
+    $('#package-name').focus();
+  }).catch(e=>alert(e.message));
+});
+$('#payment-orders-body').addEventListener('click',async event=>{
+  const approve=event.target.closest('[data-approve-payment]');const reject=event.target.closest('[data-reject-payment]');
+  if(!approve&&!reject)return;
+  try {
+    if(approve){
+      if(!confirm('Have you verified this transaction in the actual EcoCash or OneMoney merchant account?'))return;
+      const note=prompt('Optional administrator note:')||'';
+      const result=await api('/api/admin/payments/orders/'+approve.dataset.approvePayment+'/approve',{method:'POST',body:JSON.stringify({adminNote:note})});
+      $('#payment-review-message').textContent=result.accessKey?'APPROVED — NEW ACCESS KEY (copy now): '+result.accessKey+' · Expires: '+new Date(result.expiresAt).toLocaleString():result.message+' Expires: '+new Date(result.expiresAt).toLocaleString();
+      $('#payment-review-message').className='admin-message success';
+    } else {
+      const note=prompt('Reason for rejecting this payment:');if(!note||!note.trim())return;
+      await api('/api/admin/payments/orders/'+reject.dataset.rejectPayment+'/reject',{method:'POST',body:JSON.stringify({adminNote:note})});
+      $('#payment-review-message').textContent='Payment order rejected.';$('#payment-review-message').className='admin-message';
+    }
+    await refresh();
+  } catch(e){alert(e.message);}
 });
