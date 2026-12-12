@@ -67,7 +67,7 @@ $('#create-key').addEventListener('submit', async event => {
     output.textContent = 'NEW KEY (copy now): ' + result.code + ' — it will not be shown again.';
     output.className = 'admin-message success';
     $('#key-label').value = '';
-    $('#key-days').value = '';
+    $('#key-days').value = '30';
     $('#key-expiry').value = '';
     await refresh();
   } catch (e) { output.textContent = e.message; }
