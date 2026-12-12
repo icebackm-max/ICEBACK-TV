@@ -231,6 +231,135 @@ app.post('/api/admin/programmes', adminOnly, async (req,res,next)=>{
     res.status(201).json({programme:result.rows[0]});
   } catch(e){next(e);}
 });
+
+const streamerPasswordHash = (password, salt = crypto.randomBytes(16).toString('hex')) => salt + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
+const streamerPasswordMatches = (password, stored) => {
+  const [salt, expected] = String(stored || '').split(':');
+  if (!salt || !expected) return false;
+  const actual = Buffer.from(crypto.scryptSync(password, salt, 64).toString('hex'), 'hex');
+  const wanted = Buffer.from(expected, 'hex');
+  return actual.length === wanted.length && crypto.timingSafeEqual(actual, wanted);
+};
+const streamerToken = user => jwt.sign({ streamerId: user.id, purpose: 'streamer' }, process.env.SESSION_SECRET, { expiresIn: '14d' });
+const streamerOnly = async (req, res, next) => {
+  try {
+    const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const payload = jwt.verify(token, process.env.SESSION_SECRET);
+    if (payload.purpose !== 'streamer' || !payload.streamerId) return res.status(401).json({ error: 'Please sign in to ICEBACK STREAMERS.' });
+    const result = await pool.query('SELECT id, username, display_name, avatar_url, created_at FROM streamer_users WHERE id=$1 AND is_active=TRUE', [payload.streamerId]);
+    if (!result.rowCount) return res.status(401).json({ error: 'Your streamer account is unavailable.' });
+    req.streamer = result.rows[0];
+    next();
+  } catch { res.status(401).json({ error: 'Please sign in to ICEBACK STREAMERS.' }); }
+};
+const streamerLoginLimit = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many sign-in attempts. Please wait 15 minutes.' } });
+app.post('/api/streamers/register', streamerLoginLimit, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
+    const username = String(req.body?.username || '').trim().toLowerCase();
+    const displayName = String(req.body?.displayName || '').trim().slice(0, 70);
+    const password = String(req.body?.password || '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (!/^[a-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: 'Username must be 3–24 characters: letters, numbers or underscores.' });
+    if (displayName.length < 2) return res.status(400).json({ error: 'Enter a display name.' });
+    if (password.length < 10 || password.length > 128) return res.status(400).json({ error: 'Password must be at least 10 characters.' });
+    const result = await pool.query('INSERT INTO streamer_users(email,username,display_name,password_hash) VALUES($1,$2,$3,$4) RETURNING id,username,display_name,avatar_url,created_at', [email, username, displayName, streamerPasswordHash(password)]);
+    const user = result.rows[0];
+    await pool.query('INSERT INTO streamer_presence(user_id,last_seen_at) VALUES($1,NOW()) ON CONFLICT(user_id) DO UPDATE SET last_seen_at=NOW()', [user.id]);
+    res.status(201).json({ token: streamerToken(user), user, message: 'Welcome to ICEBACK STREAMERS.' });
+  } catch (error) {
+    if (error.code === '23505') return res.status(409).json({ error: 'That email or username is already registered.' });
+    next(error);
+  }
+});
+app.post('/api/streamers/login', streamerLoginLimit, async (req, res, next) => {
+  try {
+    const identity = String(req.body?.identity || '').trim().toLowerCase().slice(0, 254);
+    const password = String(req.body?.password || '');
+    const result = await pool.query('SELECT id,email,username,display_name,avatar_url,password_hash,created_at FROM streamer_users WHERE email=$1 OR username=$1 LIMIT 1', [identity]);
+    const user = result.rows[0];
+    if (!user || !streamerPasswordMatches(password, user.password_hash)) return res.status(401).json({ error: 'Email/username or password is incorrect.' });
+    await pool.query('INSERT INTO streamer_presence(user_id,last_seen_at) VALUES($1,NOW()) ON CONFLICT(user_id) DO UPDATE SET last_seen_at=NOW()', [user.id]);
+    delete user.password_hash;
+    res.json({ token: streamerToken(user), user, message: 'You are signed in.' });
+  } catch (error) { next(error); }
+});
+app.get('/api/streamers/me', streamerOnly, async (req, res) => res.json({ user: req.streamer, streamerLabel: 'ICEBACK STREAMERS' }));
+app.post('/api/streamers/heartbeat', streamerOnly, async (req, res, next) => {
+  try {
+    await pool.query('INSERT INTO streamer_presence(user_id,last_seen_at) VALUES($1,NOW()) ON CONFLICT(user_id) DO UPDATE SET last_seen_at=NOW()', [req.streamer.id]);
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
+app.get('/api/community/stats', async (_req, res, next) => {
+  try {
+    const result = await pool.query("SELECT (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits) AS total_visitors, (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits WHERE visit_date=CURRENT_DATE) AS visitors_today, (SELECT COUNT(*)::int FROM streamer_users WHERE is_active=TRUE) AS streamer_count, (SELECT COUNT(*)::int FROM streamer_presence WHERE last_seen_at > NOW() - INTERVAL '90 seconds') AS online_streamers");
+    res.json(result.rows[0]);
+  } catch (error) { next(error); }
+});
+app.post('/api/community/visit', async (req, res, next) => {
+  try {
+    const visitorId = String(req.body?.visitorId || '').trim();
+    const page = String(req.body?.page || '/').slice(0, 160);
+    if (!/^[a-zA-Z0-9_-]{16,100}$/.test(visitorId)) return res.status(400).json({ error: 'A valid anonymous visitor ID is required.' });
+    await pool.query('INSERT INTO website_visits(visitor_hash,visit_date,page_path,last_seen_at,page_views) VALUES($1,CURRENT_DATE,$2,NOW(),1) ON CONFLICT(visitor_hash,visit_date,page_path) DO UPDATE SET last_seen_at=NOW(),page_views=website_visits.page_views+1', [hash(visitorId), page]);
+    res.status(202).json({ ok: true });
+  } catch (error) { next(error); }
+});
+app.get('/api/community/members', async (_req, res, next) => {
+  try {
+    const result = await pool.query("SELECT u.id,u.username,u.display_name,u.avatar_url,p.last_seen_at,(p.last_seen_at > NOW() - INTERVAL '90 seconds') AS is_online FROM streamer_users u JOIN streamer_presence p ON p.user_id=u.id WHERE u.is_active=TRUE ORDER BY p.last_seen_at DESC LIMIT 30");
+    res.json({ members: result.rows });
+  } catch (error) { next(error); }
+});
+app.get('/api/community/posts', async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT p.id,p.body,p.created_at,u.username,u.display_name,u.avatar_url,(SELECT COUNT(*)::int FROM streamer_likes l WHERE l.post_id=p.id) AS like_count,(SELECT COUNT(*)::int FROM streamer_comments c WHERE c.post_id=p.id AND c.is_visible=TRUE) AS comment_count,(SELECT COUNT(*)::int FROM streamer_shares s WHERE s.post_id=p.id) AS share_count FROM streamer_posts p JOIN streamer_users u ON u.id=p.user_id WHERE p.is_published=TRUE AND u.is_active=TRUE ORDER BY p.created_at DESC LIMIT 100');
+    res.json({ posts: result.rows });
+  } catch (error) { next(error); }
+});
+app.post('/api/community/posts', streamerOnly, async (req, res, next) => {
+  try {
+    const body = String(req.body?.body || '').trim();
+    if (body.length < 2 || body.length > 2000) return res.status(400).json({ error: 'Posts must be between 2 and 2,000 characters.' });
+    const result = await pool.query('INSERT INTO streamer_posts(user_id,body) VALUES($1,$2) RETURNING id,body,created_at', [req.streamer.id, body]);
+    res.status(201).json({ post: result.rows[0] });
+  } catch (error) { next(error); }
+});
+app.post('/api/community/posts/:id/like', streamerOnly, async (req, res, next) => {
+  try {
+    const postId = Number(req.params.id);
+    if (!Number.isSafeInteger(postId) || postId < 1) return res.status(400).json({ error: 'Invalid post.' });
+    const exists = await pool.query('SELECT id FROM streamer_likes WHERE post_id=$1 AND user_id=$2', [postId, req.streamer.id]);
+    if (exists.rowCount) await pool.query('DELETE FROM streamer_likes WHERE post_id=$1 AND user_id=$2', [postId, req.streamer.id]);
+    else await pool.query('INSERT INTO streamer_likes(post_id,user_id) SELECT id,$2 FROM streamer_posts WHERE id=$1 AND is_published=TRUE ON CONFLICT DO NOTHING', [postId, req.streamer.id]);
+    const count = await pool.query('SELECT COUNT(*)::int AS like_count FROM streamer_likes WHERE post_id=$1', [postId]);
+    res.json({ liked: !exists.rowCount && count.rowCount > 0, likeCount: count.rows[0].like_count });
+  } catch (error) { next(error); }
+});
+app.get('/api/community/posts/:id/comments', async (req, res, next) => {
+  try {
+    const result = await pool.query('SELECT c.id,c.body,c.created_at,u.username,u.display_name,u.avatar_url FROM streamer_comments c JOIN streamer_users u ON u.id=c.user_id WHERE c.post_id=$1 AND c.is_visible=TRUE ORDER BY c.created_at ASC LIMIT 200', [req.params.id]);
+    res.json({ comments: result.rows });
+  } catch (error) { next(error); }
+});
+app.post('/api/community/posts/:id/comments', streamerOnly, async (req, res, next) => {
+  try {
+    const body = String(req.body?.body || '').trim();
+    if (body.length < 1 || body.length > 1000) return res.status(400).json({ error: 'Comments must be between 1 and 1,000 characters.' });
+    const result = await pool.query('INSERT INTO streamer_comments(post_id,user_id,body) SELECT id,$2,$3 FROM streamer_posts WHERE id=$1 AND is_published=TRUE RETURNING id,body,created_at', [req.params.id, req.streamer.id, body]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Post not found.' });
+    res.status(201).json({ comment: result.rows[0] });
+  } catch (error) { next(error); }
+});
+app.post('/api/community/posts/:id/share', streamerOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('INSERT INTO streamer_shares(post_id,user_id) SELECT id,$2 FROM streamer_posts WHERE id=$1 AND is_published=TRUE RETURNING id', [req.params.id, req.streamer.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Post not found.' });
+    res.status(201).json({ shared: true });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
 
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
@@ -309,8 +438,8 @@ app.post('/api/admin/waitlist/:id/notified', adminOnly, async (req, res, next) =
 app.post('/api/admin/keys', adminOnly, async (req, res, next) => {
   try {
     const label = String(req.body?.label || '').trim().slice(0, 100);
-    const maxDevices = Number(req.body?.maxDevices || 1);
-    const days = req.body?.expiresInDays === undefined || req.body?.expiresInDays === null || req.body?.expiresInDays === '' ? null : Number(req.body.expiresInDays);
+    const maxDevices = Number(req.body?.maxDevices ?? 2);
+    const days = req.body?.expiresInDays === undefined ? 30 : (req.body?.expiresInDays === null || req.body?.expiresInDays === '' ? null : Number(req.body.expiresInDays));
     const expiresAt = days !== null ? new Date(Date.now() + days * 86400000) : (req.body?.expiresAt ? new Date(req.body.expiresAt) : null);
     if (days !== null && (!Number.isInteger(days) || days < 1 || days > 36500)) return res.status(400).json({ error: 'Validity days must be a whole number from 1 to 36500.' });
     if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return res.status(400).json({ error: 'maxDevices must be between 1 and 20.' });
