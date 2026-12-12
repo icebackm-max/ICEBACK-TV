@@ -32,7 +32,17 @@ $('#activate-form').addEventListener('submit', async (event) => {
       })
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Activation failed.');
+    if (!response.ok) {
+      const adminCheck = await fetch('/api/admin/verify', { headers: { Authorization: 'Bearer ' + $('#access-code').value.trim() } });
+      if (adminCheck.ok) {
+        sessionStorage.setItem('iceback-admin-key', $('#access-code').value.trim());
+        message.textContent = 'Administrator verified. Opening control room…';
+        message.className = 'success';
+        window.location.assign('/admin.html');
+        return;
+      }
+      throw new Error(data.error || 'Activation failed.');
+    }
     localStorage.setItem('iceback-session', data.token);
     message.textContent = 'Access activated. Opening your ICEBACK TV membership…';
     message.className = 'success';
