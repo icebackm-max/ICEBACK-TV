@@ -136,7 +136,13 @@ app.post('/api/waitlist', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.get('/api/catalogue', (_req, res) => res.json({
+app.get('/api/catalogue', sessionOnly, async (req, res, next) => {
+  try {
+    const search = String(req.query.search || '').trim().slice(0, 100);
+    const type = String(req.query.type || '').trim().toLowerCase();
+    const values = [];
+    let where = 'is_published = TRUE';
+    if (search) { values.push('%' + search.replace(/[\\%_]/g, '\\app.get('/api/catalogue', (_req, res) => res.json({
   sections: [
     { id: 'featured', title: 'Featured tonight', items: [] },
     { id: 'movies', title: 'Movies', items: [] },
@@ -145,7 +151,138 @@ app.get('/api/catalogue', (_req, res) => res.json({
     { id: 'sports', title: 'Sports', items: [] }
   ],
   note: 'Add licensed catalogue entries and signed playback URLs through your authorized content provider.'
-}));
+}));') + '%'); where += ' AND (title ILIKE $1 OR COALESCE(description,\'\') ILIKE $1 OR COALESCE(category,\'\') ILIKE $1)'; }
+    if (['movie','series','episode','live'].includes(type)) { values.push(type); where += ' AND content_type = 
+app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
+
+app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
+app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query(`SELECT
+      COUNT(*)::int AS total_keys,
+      COUNT(*) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW()))::int AS active_keys,
+      COUNT(*) FILTER (WHERE status = 'revoked' OR (expires_at IS NOT NULL AND expires_at <= NOW()))::int AS inactive_keys,
+      (SELECT COUNT(*)::int FROM devices) AS registered_devices
+      FROM access_keys`);
+    res.json(result.rows[0]);
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/catalogue', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id,title,description,content_type,category,release_year,duration_seconds,poster_url,playback_url,is_published,created_at FROM content_catalogue ORDER BY created_at DESC LIMIT 500');
+    res.json({ items: result.rows });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/catalogue', adminOnly, async (req, res, next) => {
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 180);
+    const description = String(req.body?.description || '').trim().slice(0, 3000) || null;
+    const contentType = String(req.body?.contentType || '').trim().toLowerCase();
+    const category = String(req.body?.category || '').trim().slice(0, 80) || null;
+    const year = req.body?.releaseYear === '' || req.body?.releaseYear == null ? null : Number(req.body.releaseYear);
+    const duration = req.body?.durationSeconds === '' || req.body?.durationSeconds == null ? null : Number(req.body.durationSeconds);
+    const posterUrl = String(req.body?.posterUrl || '').trim() || null;
+    const playbackUrl = String(req.body?.playbackUrl || '').trim() || null;
+    const published = req.body?.isPublished === true;
+    const validHttps = value => { if (!value) return true; try { return new URL(value).protocol === 'https:'; } catch { return false; } };
+    if (!title) return res.status(400).json({ error: 'Title is required.' });
+    if (!['movie','series','episode','live'].includes(contentType)) return res.status(400).json({ error: 'Choose movie, series, episode or live.' });
+    if (year !== null && (!Number.isInteger(year) || year < 1888 || year > 2200)) return res.status(400).json({ error: 'Enter a valid release year.' });
+    if (duration !== null && (!Number.isInteger(duration) || duration < 1)) return res.status(400).json({ error: 'Duration must be a positive number of seconds.' });
+    if (!validHttps(posterUrl) || !validHttps(playbackUrl)) return res.status(400).json({ error: 'Poster and stream URLs must use HTTPS.' });
+    const result = await pool.query('INSERT INTO content_catalogue (title,description,content_type,category,release_year,duration_seconds,poster_url,playback_url,is_published) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,title,content_type,is_published', [title,description,contentType,category,year,duration,posterUrl,playbackUrl,published]);
+    res.status(201).json({ item: result.rows[0] });
+  } catch (e) { next(e); }
+});
+app.patch('/api/admin/catalogue/:id', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('UPDATE content_catalogue SET is_published=$2, updated_at=NOW() WHERE id=$1 RETURNING id,is_published', [req.params.id, req.body?.isPublished === true]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Catalogue item not found.' });
+    res.json({ item: result.rows[0] });
+  } catch (e) { next(e); }
+});
+app.delete('/api/admin/catalogue/:id', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('DELETE FROM content_catalogue WHERE id=$1 RETURNING id', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Catalogue item not found.' });
+    res.json({ deleted: true });
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/keys', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id, label, status, expires_at, max_devices, created_at, revoked_at FROM access_keys ORDER BY created_at DESC LIMIT 200');
+    res.json({ keys: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/waitlist', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id, customer_name, phone, interest, tv_brand, tv_model, notified_at, created_at FROM device_waitlist ORDER BY created_at DESC LIMIT 500');
+    res.json({ customers: result.rows });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/waitlist/:id/notified', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('UPDATE device_waitlist SET notified_at=NOW() WHERE id=$1 RETURNING id, notified_at', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Waiting-list entry not found.' });
+    res.json({ customer: result.rows[0] });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/keys', adminOnly, async (req, res, next) => {
+  try {
+    const label = String(req.body?.label || '').trim().slice(0, 100);
+    const maxDevices = Number(req.body?.maxDevices || 1);
+    const days = req.body?.expiresInDays === undefined || req.body?.expiresInDays === null || req.body?.expiresInDays === '' ? null : Number(req.body.expiresInDays);
+    const expiresAt = days !== null ? new Date(Date.now() + days * 86400000) : (req.body?.expiresAt ? new Date(req.body.expiresAt) : null);
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 36500)) return res.status(400).json({ error: 'Validity days must be a whole number from 1 to 36500.' });
+    if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return res.status(400).json({ error: 'maxDevices must be between 1 and 20.' });
+    if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date())) return res.status(400).json({ error: 'Expiry must be a future date.' });
+    const code = 'ICE-' + crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{1,4}/g).join('-');
+    const result = await pool.query(
+      'INSERT INTO access_keys (code_hash, label, expires_at, max_devices) VALUES ($1,$2,$3,$4) RETURNING id, label, status, expires_at, max_devices, created_at',
+      [hash(code), label, expiresAt, maxDevices]
+    );
+    res.status(201).json({ key: result.rows[0], code, warning: 'Copy this key now. It cannot be retrieved later.' });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/keys/:id/revoke', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query("UPDATE access_keys SET status='revoked', revoked_at=NOW() WHERE id=$1 RETURNING id,status,revoked_at", [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Key not found.' });
+    await pool.query('DELETE FROM playback_sessions WHERE access_key_id=$1', [req.params.id]);
+    res.json({ key: result.rows[0] });
+  } catch (e) { next(e); }
+});
+app.delete('/api/admin/devices/:id', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('DELETE FROM devices WHERE id=$1 RETURNING id', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Device not found.' });
+    res.json({ removed: true });
+  } catch (e) { next(e); }
+});
+
+app.use('/api', (err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Unexpected server error.' });
+});
+app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+if (require.main === module) {
+  app.listen(port, () => console.log(`ICEBACK TV listening on ${port}`));
+}
+
+// Vercel imports the Express app as a serverless function.
+module.exports = app;
+ + values.length; }
+    const result = await pool.query('SELECT id,title,description,content_type,category,release_year,duration_seconds,poster_url FROM content_catalogue WHERE ' + where + ' ORDER BY created_at DESC LIMIT 250', values);
+    res.json({ items: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/catalogue/:id/play', sessionOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id,title,playback_url FROM content_catalogue WHERE id=$1 AND is_published=TRUE', [req.params.id]);
+    if (!result.rowCount || !result.rows[0].playback_url) return res.status(404).json({ error: 'This title is not available for playback yet.' });
+    res.json({ id: result.rows[0].id, title: result.rows[0].title, playbackUrl: result.rows[0].playback_url });
+  } catch (e) { next(e); }
+});
 app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
 
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
