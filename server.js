@@ -25,12 +25,12 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: {
   directives: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'"],
+    scriptSrc: ["'self'", 'https://cdn.jsdelivr.net'],
     styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
     imgSrc: ["'self'", 'data:', 'https:'],
     mediaSrc: ["'self'", 'https:'],
-    connectSrc: ["'self'"],
+    connectSrc: ["'self'", 'https:'],
     frameAncestors: ["'none'"]
   }
 } }));
@@ -136,16 +136,31 @@ app.post('/api/waitlist', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.get('/api/catalogue', (_req, res) => res.json({
-  sections: [
-    { id: 'featured', title: 'Featured tonight', items: [] },
-    { id: 'movies', title: 'Movies', items: [] },
-    { id: 'series', title: 'Series', items: [] },
-    { id: 'live', title: 'Live television', items: [] },
-    { id: 'sports', title: 'Sports', items: [] }
-  ],
-  note: 'Add licensed catalogue entries and signed playback URLs through your authorized content provider.'
-}));
+app.get('/api/catalogue', sessionOnly, async (req, res, next) => {
+  try {
+    const search = String(req.query.search || '').trim().slice(0, 100);
+    const type = String(req.query.type || '').trim().toLowerCase();
+    const values = [];
+    let where = 'is_published = TRUE';
+    if (search) {
+      values.push('%' + search + '%');
+      where += ' AND (title ILIKE $1 OR COALESCE(description, \'\') ILIKE $1 OR COALESCE(category, \'\') ILIKE $1)';
+    }
+    if (['movie','series','episode','live'].includes(type)) {
+      values.push(type);
+      where += ' AND content_type = $' + values.length;
+    }
+    const result = await pool.query('SELECT id,title,description,content_type,category,release_year,duration_seconds,poster_url FROM content_catalogue WHERE ' + where + ' ORDER BY created_at DESC LIMIT 250', values);
+    res.json({ items: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/catalogue/:id/play', sessionOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id,title,playback_url FROM content_catalogue WHERE id=$1 AND is_published=TRUE', [req.params.id]);
+    if (!result.rowCount || !result.rows[0].playback_url) return res.status(404).json({ error: 'This title is not available for playback yet.' });
+    res.json({ id: result.rows[0].id, title: result.rows[0].title, playbackUrl: result.rows[0].playback_url });
+  } catch (e) { next(e); }
+});
 app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
 
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
@@ -158,6 +173,48 @@ app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
       (SELECT COUNT(*)::int FROM devices) AS registered_devices
       FROM access_keys`);
     res.json(result.rows[0]);
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/catalogue', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id,title,description,content_type,category,release_year,duration_seconds,poster_url,playback_url,is_published,created_at FROM content_catalogue ORDER BY created_at DESC LIMIT 500');
+    res.json({ items: result.rows });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/catalogue', adminOnly, async (req, res, next) => {
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 180);
+    const description = String(req.body?.description || '').trim().slice(0, 3000) || null;
+    const contentType = String(req.body?.contentType || '').trim().toLowerCase();
+    const category = String(req.body?.category || '').trim().slice(0, 80) || null;
+    const year = req.body?.releaseYear === '' || req.body?.releaseYear == null ? null : Number(req.body.releaseYear);
+    const duration = req.body?.durationSeconds === '' || req.body?.durationSeconds == null ? null : Number(req.body.durationSeconds);
+    const posterUrl = String(req.body?.posterUrl || '').trim() || null;
+    const playbackUrl = String(req.body?.playbackUrl || '').trim() || null;
+    const published = req.body?.isPublished === true;
+    const validHttps = value => { if (!value) return true; try { return new URL(value).protocol === 'https:'; } catch { return false; } };
+    if (!title) return res.status(400).json({ error: 'Title is required.' });
+    if (!['movie','series','episode','live'].includes(contentType)) return res.status(400).json({ error: 'Choose movie, series, episode or live.' });
+    if (year !== null && (!Number.isInteger(year) || year < 1888 || year > 2200)) return res.status(400).json({ error: 'Enter a valid release year.' });
+    if (duration !== null && (!Number.isInteger(duration) || duration < 1)) return res.status(400).json({ error: 'Duration must be a positive number of seconds.' });
+    if (!validHttps(posterUrl) || !validHttps(playbackUrl)) return res.status(400).json({ error: 'Poster and stream URLs must use HTTPS.' });
+    if (published && !playbackUrl) return res.status(400).json({ error: 'Add a playback URL before publishing this title.' });
+    const result = await pool.query('INSERT INTO content_catalogue (title,description,content_type,category,release_year,duration_seconds,poster_url,playback_url,is_published) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,title,content_type,is_published', [title,description,contentType,category,year,duration,posterUrl,playbackUrl,published]);
+    res.status(201).json({ item: result.rows[0] });
+  } catch (e) { next(e); }
+});
+app.patch('/api/admin/catalogue/:id', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('UPDATE content_catalogue SET is_published=$2, updated_at=NOW() WHERE id=$1 RETURNING id,is_published', [req.params.id, req.body?.isPublished === true]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Catalogue item not found.' });
+    res.json({ item: result.rows[0] });
+  } catch (e) { next(e); }
+});
+app.delete('/api/admin/catalogue/:id', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('DELETE FROM content_catalogue WHERE id=$1 RETURNING id', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Catalogue item not found.' });
+    res.json({ deleted: true });
   } catch (e) { next(e); }
 });
 app.get('/api/admin/keys', adminOnly, async (_req, res, next) => {

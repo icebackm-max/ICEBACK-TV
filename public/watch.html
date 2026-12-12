@@ -18,7 +18,7 @@
     .member-note{padding:22px;border:1px solid #48405f;border-radius:16px;background:#171529;color:#d7d1ff;line-height:1.7}
     .member-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
     .member-error{color:#ffb4b4}
-    @media(max-width:600px){.member-wrap{margin:28px auto}.member-hero{padding:25px}}
+    .library{margin-top:35px}.library-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.library-head h2{font:600 28px var(--display);margin:10px 0}.library-head input{background:#11131e;border:1px solid #292b3a;border-radius:9px;padding:13px;color:#fff;min-width:min(280px,100%)}.library-filters{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.library-filters button{background:#151624;color:#c8c5d5;border:1px solid #333447;border-radius:30px;padding:9px 16px}.library-filters button.active{background:#7652e8;color:#fff}.catalogue-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}.title-card{background:#121421;border:1px solid #292b3a;border-radius:13px;overflow:hidden}.title-card img,.title-art{width:100%;aspect-ratio:2/3;object-fit:cover;background:linear-gradient(145deg,#3a315a,#182b38);display:grid;place-items:center;color:#c6b7ff;font:700 25px var(--display)}.title-card h3{font:600 15px var(--display);margin:12px 12px 5px}.title-card p{font-size:11px;color:#a8a9bb;margin:0 12px 12px}.title-card button{margin:0 12px 13px;width:calc(100% - 24px)}.player-dialog{width:min(900px,calc(100% - 24px));background:#10121e;color:#fff;border:1px solid #35364a;border-radius:16px;padding:18px}.player-dialog::backdrop{background:#03040ad9}.player-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.player-dialog video{width:100%;max-height:65vh;background:#000;border-radius:10px}.player-dialog p{font-size:12px}@media(max-width:600px){.catalogue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}\n    @media(max-width:600px){.member-wrap{margin:28px auto}.member-hero{padding:25px}}
   </style>
 </head>
 <body>
@@ -33,15 +33,15 @@
       <p class="muted" id="member-detail">Checking your membership…</p>
       <div class="member-actions"><a class="btn btn-primary btn-large" href="/">Back to home</a><a class="btn btn-outline btn-large" href="https://wa.me/263788377887?text=Hello%20ICEBACK%20TV%2C%20I%20need%20membership%20support." target="_blank" rel="noopener">Get support ↗</a></div>
     </section>
-    <section class="member-grid" aria-label="Entertainment categories">
-      <article class="member-tile"><h2>Movies</h2><p>Films will appear here when licensed catalogue partners are connected.</p></article>
-      <article class="member-tile"><h2>Series</h2><p>Browse series and episodes when the catalogue is ready.</p></article>
-      <article class="member-tile"><h2>Live TV</h2><p>Authorized live channels will appear here when available.</p></article>
-      <article class="member-tile"><h2>Sports</h2><p>Licensed sports streams and schedules will appear here when available.</p></article>
+    <section class="library">
+      <div class="library-head"><div><div class="member-status">YOUR ENTERTAINMENT</div><h2>Explore the catalogue</h2></div><input id="catalogue-search" type="search" placeholder="Search titles…"></div>
+      <div class="library-filters"><button class="active" data-filter="all">All</button><button data-filter="movie">Movies</button><button data-filter="series">Series</button><button data-filter="live">Live TV</button></div>
+      <div id="catalogue-grid" class="catalogue-grid"><p class="muted">Loading your catalogue…</p></div>
+      <p class="muted" id="catalogue-note">Only content published by ICEBACK TV will appear here.</p>
     </section>
-    <div class="member-note" id="catalogue-note">Your access key is active on this device. The viewing catalogue is still being prepared; no movie or live stream is available yet. We’ll only add content that ICEBACK TV is authorized to distribute.</div>
+    <dialog id="player-dialog" class="player-dialog"><div class="player-top"><strong id="player-title">Now playing</strong><button id="player-close" class="btn btn-outline">Close ✕</button></div><video id="stream-player" controls playsinline></video><p id="player-message" class="muted">Loading stream…</p></dialog>
     <p class="member-error" id="member-error" role="status"></p>
   </main>
-  <script src="/watch.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script><script src="/watch.js" defer></script>
 </body>
 </html>

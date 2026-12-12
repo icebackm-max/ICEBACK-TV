@@ -14,11 +14,12 @@ function showDashboard() {
 }
 async function refresh() {
   try {
-    const [stats, keys, waitlist] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist')]);
+    const [stats, keys, waitlist, catalogue] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue')]);
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;
     $('#registered-devices').textContent = stats.registered_devices;
+    $('#content-body').innerHTML = catalogue.items.map(item => '<tr><td>' + escapeHtml(item.title) + '</td><td>' + escapeHtml(item.content_type) + '</td><td>' + escapeHtml(item.category || '—') + '</td><td>' + (item.playback_url ? 'Configured' : 'Missing') + '</td><td>' + (item.is_published ? 'Yes' : 'No') + '</td><td><button class="danger" data-toggle-content="' + item.id + '" data-published="' + (!item.is_published) + '">' + (item.is_published ? 'Unpublish' : 'Publish') + '</button> <button class="danger" data-delete-content="' + item.id + '">Delete</button></td></tr>').join('') || '<tr><td colspan="6">No catalogue items yet.</td></tr>';
     $('#waitlist-body').innerHTML = waitlist.customers.map(c => '<tr><td>' + escapeHtml(c.customer_name) + '</td><td>' + escapeHtml(c.phone) + '</td><td>' + (c.interest === 'android_apk' ? 'Android APK' : 'Smart TV') + '</td><td>' + escapeHtml([c.tv_brand, c.tv_model].filter(Boolean).join(' / ') || '—') + '</td><td>' + new Date(c.created_at).toLocaleDateString() + '</td><td>' + (c.notified_at ? 'Notified' : 'Waiting') + '</td><td>' + (c.notified_at ? '—' : '<button class="danger" data-notified="' + c.id + '">Mark notified</button>') + '</td></tr>').join('') || '<tr><td colspan="7">No notification requests yet.</td></tr>';
     $('#keys-body').innerHTML = keys.keys.map(k => {
       const expired = k.expires_at && new Date(k.expires_at) <= new Date();
@@ -74,6 +75,32 @@ $('#keys-body').addEventListener('click', async event => {
   if (!button || !confirm('Revoke this access key?')) return;
   try { await api('/api/admin/keys/' + button.dataset.revoke + '/revoke', { method: 'POST' }); await refresh(); }
   catch (e) { alert(e.message); }
+});
+$('#content-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = $('#content-message');
+  try {
+    const result = await api('/api/admin/catalogue', { method: 'POST', body: JSON.stringify({
+      title: $('#content-title').value, description: $('#content-description').value,
+      contentType: $('#content-type').value, category: $('#content-category').value,
+      releaseYear: $('#content-year').value, durationSeconds: $('#content-duration').value,
+      posterUrl: $('#content-poster').value, playbackUrl: $('#content-playback').value,
+      isPublished: $('#content-publish').checked
+    }) });
+    message.textContent = 'Added "' + result.item.title + '" to the catalogue.';
+    message.className = 'admin-message success';
+    event.currentTarget.reset();
+    await refresh();
+  } catch (error) { message.textContent = error.message; }
+});
+$('#content-body').addEventListener('click', async event => {
+  const toggle = event.target.closest('[data-toggle-content]');
+  const remove = event.target.closest('[data-delete-content]');
+  try {
+    if (toggle) await api('/api/admin/catalogue/' + toggle.dataset.toggleContent, { method: 'PATCH', body: JSON.stringify({ isPublished: toggle.dataset.published === 'true' }) });
+    if (remove && confirm('Permanently delete this catalogue item?')) await api('/api/admin/catalogue/' + remove.dataset.deleteContent, { method: 'DELETE' });
+    await refresh();
+  } catch (error) { alert(error.message); }
 });
 if (secret) { $('#admin-secret').value = secret; api('/api/admin/overview').then(showDashboard).catch(() => { secret = ''; sessionStorage.removeItem('iceback-admin-key'); }); }
 $('#admin-secret').addEventListener('keydown', event => { if (event.key === 'Enter') $('#admin-login').click(); });
