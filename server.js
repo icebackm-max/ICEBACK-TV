@@ -60,11 +60,11 @@ const sessionOnly = async (req, res, next) => {
     const result = await pool.query(
       `SELECT k.id, k.status, k.expires_at, d.device_hash
        FROM access_keys k JOIN devices d ON d.access_key_id = k.id
-       WHERE k.id = $1 AND d.device_hash = $2`,
+       WHERE k.id = $1 AND d.device_hash = $2 AND k.expires_at > NOW() - (COALESCE((SELECT grace_days FROM payment_settings WHERE id=1),1) * INTERVAL '1 day')`,
       [payload.keyId, payload.deviceHash]
     );
     const key = result.rows[0];
-    if (!key || key.status !== 'active' || (key.expires_at && new Date(key.expires_at) <= new Date())) {
+    if (!key || key.status !== 'active' || (key.expires_at && new Date(key.expires_at) <= new Date(Date.now() - 86400000))) {
       return res.status(401).json({ error: 'Access key is expired or inactive.' });
     }
     req.entitlement = key;
@@ -76,6 +76,58 @@ const sessionOnly = async (req, res, next) => {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
 app.get('/api/config', (_req, res) => res.json({ apkUrl: process.env.PUBLIC_APK_URL || null, whatsappNumber: process.env.WHATSAPP_NUMBER || '263788377887' }));
+
+
+app.get('/api/payments/options', async (_req, res, next) => {
+  try {
+    const [packages, settings] = await Promise.all([
+      pool.query("SELECT id,name,description,price,currency,duration_days,max_devices FROM payment_packages WHERE is_active=TRUE AND price>0 ORDER BY price,id"),
+      pool.query('SELECT ecocash_number,ecocash_account_name,onemoney_number,onemoney_account_name,currency,grace_days FROM payment_settings WHERE id=1')
+    ]);
+    const config = settings.rows[0] || {};
+    res.json({ packages: packages.rows, methods: {
+      ecocash: { enabled: Boolean(config.ecocash_number), number: config.ecocash_number, accountName: config.ecocash_account_name },
+      onemoney: { enabled: Boolean(config.onemoney_number), number: config.onemoney_number, accountName: config.onemoney_account_name }
+    }});
+  } catch (error) { next(error); }
+});
+app.post('/api/payments/orders', async (req, res, next) => {
+  try {
+    const customerName = String(req.body?.customerName || '').trim().slice(0,100);
+    const phone = String(req.body?.phone || '').replace(/[\\s().-]/g,'').slice(0,20);
+    const method = String(req.body?.method || '').toLowerCase();
+    const reference = String(req.body?.providerReference || '').trim().toUpperCase().slice(0,80);
+    const packageId = Number(req.body?.packageId);
+    const accessCode = String(req.body?.accessKey || '').trim().toUpperCase();
+    if (customerName.length < 2) return res.status(400).json({error:'Enter your full name.'});
+    if (!/^\\+?[0-9]{7,15}$/.test(phone)) return res.status(400).json({error:'Enter a valid phone number with country code.'});
+    if (!['ecocash','onemoney'].includes(method)) return res.status(400).json({error:'Choose EcoCash or OneMoney.'});
+    if (reference.length < 4) return res.status(400).json({error:'Enter the transaction reference from your payment receipt.'});
+    if (!Number.isSafeInteger(packageId) || packageId < 1) return res.status(400).json({error:'Choose a subscription package.'});
+    const [pkg, settings] = await Promise.all([
+      pool.query('SELECT * FROM payment_packages WHERE id=$1 AND is_active=TRUE AND price>0',[packageId]),
+      pool.query('SELECT ecocash_number,onemoney_number FROM payment_settings WHERE id=1')
+    ]);
+    if (!pkg.rowCount) return res.status(400).json({error:'This package is not currently available.'});
+    const paymentDestination = settings.rows[0]?.[method+'_number'];
+    if (!paymentDestination) return res.status(503).json({error:'This payment method is not configured yet. Please contact ICEBACK TV support.'});
+    let accessKeyId = null;
+    if (accessCode) {
+      const keyResult = await pool.query("SELECT id,status FROM access_keys WHERE code_hash=$1",[hash(accessCode)]);
+      if (!keyResult.rowCount || keyResult.rows[0].status==='revoked') return res.status(400).json({error:'The existing access key is invalid or revoked.'});
+      accessKeyId = keyResult.rows[0].id;
+    }
+    const p = pkg.rows[0];
+    const result = await pool.query(
+      'INSERT INTO payment_orders(customer_name,phone,method,provider_reference,package_id,package_name,amount,currency,duration_days,max_devices,access_key_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,status,amount,currency,package_name,created_at',
+      [customerName,phone,method,reference,p.id,p.name,p.price,p.currency,p.duration_days,p.max_devices,accessKeyId]
+    );
+    res.status(201).json({order:result.rows[0],message:'Payment submitted for manual verification. Your access will not change until an administrator confirms the transaction.'});
+  } catch (error) {
+    if (error.code==='23505') return res.status(409).json({error:'That transaction reference has already been submitted for this payment method.'});
+    next(error);
+  }
+});
 
 app.post('/api/keys/activate', async (req, res, next) => {
   const code = String(req.body?.code || '').trim().toUpperCase();
@@ -419,6 +471,99 @@ app.patch('/api/admin/creator-submissions/:id', adminOnly, async (req, res, next
     res.json({ submission: result.rows[0] });
   } catch (error) { next(error); }
 });
+
+app.get('/api/admin/payments/summary', adminOnly, async (_req,res,next) => {
+  try {
+    const result=await pool.query("SELECT COUNT(*) FILTER(WHERE status='pending')::int AS pending,COUNT(*) FILTER(WHERE status='approved')::int AS approved,COUNT(*) FILTER(WHERE status='rejected')::int AS rejected,COALESCE(SUM(amount) FILTER(WHERE status='approved'),0)::numeric(12,2) AS approved_total FROM payment_orders");
+    res.json(result.rows[0]);
+  } catch(error){next(error);}
+});
+app.get('/api/admin/payments/orders', adminOnly, async (_req,res,next) => {
+  try {
+    const result=await pool.query("SELECT id,customer_name,phone,method,provider_reference,package_name,amount,currency,duration_days,max_devices,access_key_id,status,admin_note,created_at,reviewed_at FROM payment_orders ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END,created_at DESC LIMIT 500");
+    res.json({orders:result.rows});
+  } catch(error){next(error);}
+});
+app.get('/api/admin/payments/settings', adminOnly, async (_req,res,next) => {
+  try {
+    const [settings,packages,queue]=await Promise.all([
+      pool.query('SELECT ecocash_number,ecocash_account_name,onemoney_number,onemoney_account_name,currency,grace_days FROM payment_settings WHERE id=1'),
+      pool.query('SELECT id,name,description,price,currency,duration_days,max_devices,is_active FROM payment_packages ORDER BY id'),
+      pool.query("SELECT COUNT(*)::int AS queued FROM payment_notification_queue WHERE status='queued'")
+    ]);
+    res.json({settings:settings.rows[0]||{},packages:packages.rows,queuedReminders:queue.rows[0].queued});
+  } catch(error){next(error);}
+});
+app.put('/api/admin/payments/settings', adminOnly, async (req,res,next) => {
+  try {
+    const ecocashNumber=String(req.body?.ecocashNumber||'').trim().slice(0,30);
+    const ecocashName=String(req.body?.ecocashAccountName||'').trim().slice(0,100);
+    const onemoneyNumber=String(req.body?.onemoneyNumber||'').trim().slice(0,30);
+    const onemoneyName=String(req.body?.onemoneyAccountName||'').trim().slice(0,100);
+    const currency=String(req.body?.currency||'USD').trim().toUpperCase();
+    const graceDays=Number(req.body?.graceDays??1);
+    if(!/^[A-Z]{3}$/.test(currency)) return res.status(400).json({error:'Currency must be a three-letter code.'});
+    if(!Number.isInteger(graceDays)||graceDays<0||graceDays>7) return res.status(400).json({error:'Grace days must be from 0 to 7.'});
+    if(ecocashNumber&&!/^\\+?[0-9]{7,15}$/.test(ecocashNumber)) return res.status(400).json({error:'Enter a valid EcoCash number.'});
+    if(onemoneyNumber&&!/^\\+?[0-9]{7,15}$/.test(onemoneyNumber)) return res.status(400).json({error:'Enter a valid OneMoney number.'});
+    const result=await pool.query("INSERT INTO payment_settings(id,ecocash_number,ecocash_account_name,onemoney_number,onemoney_account_name,currency,grace_days,updated_at) VALUES(1,$1,$2,$3,$4,$5,$6,NOW()) ON CONFLICT(id) DO UPDATE SET ecocash_number=EXCLUDED.ecocash_number,ecocash_account_name=EXCLUDED.ecocash_account_name,onemoney_number=EXCLUDED.onemoney_number,onemoney_account_name=EXCLUDED.onemoney_account_name,currency=EXCLUDED.currency,grace_days=EXCLUDED.grace_days,updated_at=NOW() RETURNING *",[ecocashNumber,ecocashName,onemoneyNumber,onemoneyName,currency,graceDays]);
+    res.json({settings:result.rows[0]});
+  } catch(error){next(error);}
+});
+app.post('/api/admin/payments/packages', adminOnly, async (req,res,next) => {
+  try {
+    const id=req.body?.id?Number(req.body.id):null;
+    const name=String(req.body?.name||'').trim().slice(0,100);
+    const description=String(req.body?.description||'').trim().slice(0,300)||null;
+    const price=Number(req.body?.price);
+    const currency=String(req.body?.currency||'USD').trim().toUpperCase();
+    const durationDays=Number(req.body?.durationDays??30);
+    const maxDevices=Number(req.body?.maxDevices??2);
+    const active=req.body?.isActive===true;
+    if(name.length<2||!Number.isFinite(price)||price<=0||price>10000000||! /^[A-Z]{3}$/.test(currency)||!Number.isInteger(durationDays)||durationDays<1||durationDays>3650||!Number.isInteger(maxDevices)||maxDevices<1||maxDevices>20) return res.status(400).json({error:'Enter a valid package name, positive price, currency, duration and device limit.'});
+    const result=id
+      ? await pool.query('UPDATE payment_packages SET name=$2,description=$3,price=$4,currency=$5,duration_days=$6,max_devices=$7,is_active=$8,updated_at=NOW() WHERE id=$1 RETURNING *',[id,name,description,price,currency,durationDays,maxDevices,active])
+      : await pool.query('INSERT INTO payment_packages(name,description,price,currency,duration_days,max_devices,is_active) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[name,description,price,currency,durationDays,maxDevices,active]);
+    if(!result.rowCount) return res.status(404).json({error:'Package not found.'});
+    res.json({package:result.rows[0]});
+  } catch(error){next(error);}
+});
+app.post('/api/admin/payments/orders/:id/approve', adminOnly, async (req,res,next) => {
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found=await client.query("SELECT * FROM payment_orders WHERE id=$1 FOR UPDATE",[req.params.id]);
+    const order=found.rows[0];
+    if(!order){await client.query('ROLLBACK');return res.status(404).json({error:'Payment order not found.'});}
+    if(order.status!=='pending'){await client.query('ROLLBACK');return res.status(409).json({error:'This payment has already been reviewed.'});}
+    let keyId=order.access_key_id, code=null, expiry;
+    if(keyId){
+      const key=await client.query("SELECT id,status,expires_at FROM access_keys WHERE id=$1 FOR UPDATE",[keyId]);
+      if(!key.rowCount||key.rows[0].status==='revoked'){await client.query('ROLLBACK');return res.status(409).json({error:'The linked access key is missing or revoked. Reject this order or contact support.'});}
+      const update=await client.query("UPDATE access_keys SET status='active',expires_at=GREATEST(COALESCE(expires_at,NOW()),NOW()) + ($2 * INTERVAL '1 day'),customer_name=$3,customer_phone=$4 WHERE id=$1 RETURNING expires_at",[keyId,order.duration_days,order.customer_name,order.phone]);
+      expiry=update.rows[0].expires_at;
+    } else {
+      code='ICE-'+crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{1,4}/g).join('-');
+      const created=await client.query("INSERT INTO access_keys(code_hash,label,expires_at,max_devices,customer_name,customer_phone) VALUES($1,$2,NOW()+($3 * INTERVAL '1 day'),$4,$5,$6) RETURNING id,expires_at",[hash(code),order.customer_name+' / '+order.package_name,order.duration_days,order.max_devices,order.customer_name,order.phone]);
+      keyId=created.rows[0].id; expiry=created.rows[0].expires_at;
+    }
+    await client.query("UPDATE payment_orders SET status='approved',access_key_id=$2,admin_note=$3,reviewed_at=NOW(),reviewed_by='admin' WHERE id=$1",[order.id,keyId,String(req.body?.adminNote||'').trim().slice(0,500)||null]);
+    await client.query("INSERT INTO admin_audit_logs(action,target_type,target_id,details) VALUES('payment_approved','payment_order',$1,$2::jsonb)",[String(order.id),JSON.stringify({method:order.method,amount:order.amount,currency:order.currency,accessKeyId:keyId})]);
+    await client.query('COMMIT');
+    res.json({approved:true,accessKey:code,accessKeyId:keyId,expiresAt:expiry,message:code?'Payment approved. Copy the new access key now; it is shown only once.':'Renewal approved and the existing access key has been extended.'});
+  } catch(error){await client.query('ROLLBACK').catch(()=>{});next(error);}
+  finally{client.release();}
+});
+app.post('/api/admin/payments/orders/:id/reject', adminOnly, async (req,res,next) => {
+  try {
+    const note=String(req.body?.adminNote||'').trim().slice(0,500);
+    if(!note) return res.status(400).json({error:'Enter a reason for rejecting this payment.'});
+    const result=await pool.query("UPDATE payment_orders SET status='rejected',admin_note=$2,reviewed_at=NOW(),reviewed_by='admin' WHERE id=$1 AND status='pending' RETURNING id,status,admin_note",[req.params.id,note]);
+    if(!result.rowCount) return res.status(409).json({error:'Payment not found or already reviewed.'});
+    res.json({order:result.rows[0]});
+  } catch(error){next(error);}
+});
+
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
 app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
   try {
