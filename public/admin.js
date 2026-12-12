@@ -14,11 +14,12 @@ function showDashboard() {
 }
 async function refresh() {
   try {
-    const [stats, keys] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys')]);
+    const [stats, keys, waitlist] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist')]);
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;
     $('#registered-devices').textContent = stats.registered_devices;
+    $('#waitlist-body').innerHTML = waitlist.customers.map(c => '<tr><td>' + escapeHtml(c.customer_name) + '</td><td>' + escapeHtml(c.phone) + '</td><td>' + (c.interest === 'android_apk' ? 'Android APK' : 'Smart TV') + '</td><td>' + escapeHtml([c.tv_brand, c.tv_model].filter(Boolean).join(' / ') || '—') + '</td><td>' + new Date(c.created_at).toLocaleDateString() + '</td><td>' + (c.notified_at ? 'Notified' : 'Waiting') + '</td><td>' + (c.notified_at ? '—' : '<button class="danger" data-notified="' + c.id + '">Mark notified</button>') + '</td></tr>').join('') || '<tr><td colspan="7">No notification requests yet.</td></tr>';
     $('#keys-body').innerHTML = keys.keys.map(k => {
       const expired = k.expires_at && new Date(k.expires_at) <= new Date();
       const status = k.status === 'revoked' ? 'Revoked' : expired ? 'Expired' : 'Active';
@@ -55,6 +56,7 @@ $('#create-key').addEventListener('submit', async event => {
     await refresh();
   } catch (e) { output.textContent = e.message; }
 });
+$('#waitlist-body').addEventListener('click', async event => { const button = event.target.closest('[data-notified]'); if (!button) return; try { await api('/api/admin/waitlist/' + button.dataset.notified + '/notified', { method: 'POST' }); await refresh(); } catch (e) { alert(e.message); } });
 $('#keys-body').addEventListener('click', async event => {
   const button = event.target.closest('[data-revoke]');
   if (!button || !confirm('Revoke this access key?')) return;
