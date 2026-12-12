@@ -156,8 +156,8 @@ app.post('/api/keys/activate', async (req, res, next) => {
       await client.query('UPDATE devices SET last_seen_at = NOW(), device_name = $3 WHERE access_key_id = $1 AND device_hash = $2', [key.id, deviceHash, deviceName]);
     }
     await client.query('COMMIT');
-    const expiresIn = key.expires_at ? Math.max(60, Math.floor((new Date(key.expires_at) - Date.now()) / 1000)) : '30d';
-    const token = jwt.sign({ keyId: key.id, deviceHash }, process.env.SESSION_SECRET, { expiresIn });
+    // The database entitlement is checked on every protected request, so a longer session token lets renewals extend access without forcing TV reactivation.
+    const token = jwt.sign({ keyId: key.id, deviceHash }, process.env.SESSION_SECRET, { expiresIn: '90d' });
     res.json({ token, expiresAt: key.expires_at, maxDevices: key.max_devices, message: 'Access activated.' });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
