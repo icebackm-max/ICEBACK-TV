@@ -74,6 +74,31 @@ const sessionOnly = async (req, res, next) => {
   }
 };
 
+const assistantLimiter = rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false });
+app.post('/api/assistant', assistantLimiter, async (req,res) => {
+  try {
+    const apiKey=process.env.AI_API_KEY;
+    const model=process.env.AI_MODEL;
+    if(!apiKey||!model) return res.status(503).json({error:'ICEBACK AI help is not configured yet. The administrator must add AI_API_KEY and AI_MODEL in Render.'});
+    const incoming=Array.isArray(req.body?.messages)?req.body.messages.slice(-8):[];
+    const messages=incoming.filter(m=>['user','assistant'].includes(m?.role)&&typeof m.content==='string')
+      .map(m=>({role:m.role,content:m.content.trim().slice(0,1200)})).filter(m=>m.content);
+    if(!messages.length||messages[messages.length-1].role!=='user') return res.status(400).json({error:'Send a question first.'});
+    const response=await fetch(process.env.AI_API_URL||'https://api.openai.com/v1/chat/completions',{
+      method:'POST',headers:{'Authorization':'Bearer '+apiKey,'Content-Type':'application/json'},
+      body:JSON.stringify({model,messages:[{role:'system',content:'You are ICEBACK TV Help, a friendly English-language support assistant. Help people understand ICEBACK TV, subscription packages, EcoCash and OneMoney checkout, activation, renewals, channel navigation, playback, data saver settings, Android TV setup and troubleshooting. Give clear numbered steps. Never claim a payment is verified, never request wallet PINs, OTPs, passwords or full card details, and never say content is available unless the ICEBACK service actually lists it. Explain that streams require internet data and that HD depends on provider renditions. If asked about a payment, direct users to the official payment flow and support when needed. For unrelated questions, answer briefly and safely, but make clear you are the ICEBACK TV helper.'},...messages],temperature:0.35,max_tokens:550}),
+      signal:AbortSignal.timeout(20000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) return res.status(502).json({error:'AI service is temporarily unavailable. Please try again later.'});
+    const answer=data.choices?.[0]?.message?.content;
+    if(typeof answer!=='string'||!answer.trim()) return res.status(502).json({error:'AI did not return a reply. Please try again.'});
+    res.json({reply:answer.trim()});
+  } catch(error) {
+    console.error('ICEBACK assistant error:',error.message);
+    res.status(502).json({error:'AI help could not respond just now. Please try again.'});
+  }
+});
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
 app.get('/api/config', (_req, res) => res.json({ apkUrl: process.env.PUBLIC_APK_URL || null, whatsappNumber: process.env.WHATSAPP_NUMBER || '263788377887' }));
 
