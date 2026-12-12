@@ -14,7 +14,7 @@ function showDashboard() {
 }
 async function refresh() {
   try {
-    const [stats, keys, waitlist, catalogue, channels, programmes] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes')]);
+    const [stats, keys, waitlist, catalogue, channels, programmes, creatorSubmissions] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes'), api('/api/admin/creator-submissions')]);
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;
@@ -24,7 +24,8 @@ async function refresh() {
     $('#programme-channel').innerHTML = '<option value="">Choose channel</option>' + channels.channels.map(c => '<option value="' + c.id + '">' + escapeHtml(c.name) + '</option>').join('');
     $('#programmes-body').innerHTML = programmes.programmes.map(p => '<tr><td>' + escapeHtml(p.channel_name) + '</td><td>' + escapeHtml(p.title) + '</td><td>' + new Date(p.starts_at).toLocaleString() + '</td><td>' + new Date(p.ends_at).toLocaleString() + '</td><td>' + escapeHtml(p.parental_rating) + '</td></tr>').join('') || '<tr><td colspan="5">No schedule items added yet.</td></tr>';
     $('#waitlist-body').innerHTML = waitlist.customers.map(c => '<tr><td>' + escapeHtml(c.customer_name) + '</td><td>' + escapeHtml(c.phone) + '</td><td>' + (c.interest === 'android_apk' ? 'Android APK' : 'Smart TV') + '</td><td>' + escapeHtml([c.tv_brand, c.tv_model].filter(Boolean).join(' / ') || '—') + '</td><td>' + new Date(c.created_at).toLocaleDateString() + '</td><td>' + (c.notified_at ? 'Notified' : 'Waiting') + '</td><td>' + (c.notified_at ? '—' : '<button class="danger" data-notified="' + c.id + '">Mark notified</button>') + '</td></tr>').join('') || '<tr><td colspan="7">No notification requests yet.</td></tr>';
-    $('#keys-body').innerHTML = keys.keys.map(k => {
+    $('#creator-submissions-body').innerHTML = creatorSubmissions.submissions.map(s => '<tr><td><strong>' + escapeHtml(s.title) + '</strong><br><small>' + escapeHtml(s.display_name) + ' (@' + escapeHtml(s.username) + ')</small><br><small>' + escapeHtml(s.category) + '</small></td><td>' + escapeHtml(s.content_type) + '</td><td>' + new Date(s.release_date).toLocaleDateString() + '</td><td>' + (s.rights_confirmed ? 'Yes' : 'No') + '</td><td><a href="' + escapeHtml(s.poster_url) + '" target="_blank" rel="noopener">Poster</a> · <a href="' + escapeHtml(s.playback_url) + '" target="_blank" rel="noopener">Preview</a>' + (s.trailer_url ? ' · <a href="' + escapeHtml(s.trailer_url) + '" target="_blank" rel="noopener">Trailer</a>' : '') + '</td><td>' + escapeHtml(s.status) + (s.review_note ? '<br><small>' + escapeHtml(s.review_note) + '</small>' : '') + '</td><td><button class="danger" data-review-submission="' + s.id + '" data-review-status="approved">Approve</button> <button class="danger" data-review-submission="' + s.id + '" data-review-status="rejected">Reject</button></td></tr>').join('') || '<tr><td colspan="7">No creator submissions yet.</td></tr>';
+$('#keys-body').innerHTML = keys.keys.map(k => {
       const expired = k.expires_at && new Date(k.expires_at) <= new Date();
       const status = k.status === 'revoked' ? 'Revoked' : expired ? 'Expired' : 'Active';
       return '<tr><td>' + k.id + '</td><td>' + escapeHtml(k.label || '—') + '</td><td>' + status + '</td><td>' + (k.expires_at ? new Date(k.expires_at).toLocaleString() : 'Lifetime') + '</td><td>' + k.max_devices + '</td><td>' + (status === 'Active' ? '<button class="danger" data-revoke="' + k.id + '">Revoke</button>' : '—') + '</td></tr>';
@@ -151,3 +152,16 @@ $('#content-body').addEventListener('click', async event => {
 });
 if (secret) { $('#admin-secret').value = secret; api('/api/admin/overview').then(showDashboard).catch(() => { secret = ''; sessionStorage.removeItem('iceback-admin-key'); }); }
 $('#admin-secret').addEventListener('keydown', event => { if (event.key === 'Enter') $('#admin-login').click(); });
+
+$('#creator-submissions-body').addEventListener('click', async event => {
+  const button = event.target.closest('[data-review-submission]');
+  if (!button) return;
+  const status = button.dataset.reviewStatus;
+  const note = status === 'rejected' ? (prompt('Reason for rejection (shown to creator):') || '') : (prompt('Optional review note:') || '');
+  if (status === 'rejected' && !note.trim()) return alert('Please provide a short reason before rejecting.');
+  if (!confirm(status === 'approved' ? 'Approve this creator submission? Verify distribution rights first.' : 'Reject this creator submission?')) return;
+  try {
+    await api('/api/admin/creator-submissions/' + button.dataset.reviewSubmission, { method: 'PATCH', body: JSON.stringify({ status, reviewNote: note }) });
+    await refresh();
+  } catch (error) { alert(error.message); }
+});
