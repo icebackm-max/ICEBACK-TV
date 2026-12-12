@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a12"><title>ICEBACK STREAMERS — Community</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+body{background:#090a12;color:#f7f7fb;min-height:100vh}.wrap{width:min(1120px,calc(100% - 32px));margin:38px auto 80px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.top a{color:#c6baff;text-decoration:none}
+.hero{margin:24px 0;padding:34px;border:1px solid #34314a;border-radius:22px;background:linear-gradient(130deg,#211b39,#10131f 70%,#192c34)}
+.eyebrow{font-size:11px;letter-spacing:.17em;color:#b8a8ff;font-weight:800}.hero h1{font-size:clamp(34px,6vw,58px);margin:12px 0}.hero h1 span{color:#b5a5ff}.hero p{color:#b9bac9;max-width:650px;line-height:1.7}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.stat,.panel{background:#121522;border:1px solid #292d40;border-radius:15px;padding:17px}.stat b{font-size:26px;display:block}.stat small,.muted{color:#a7a9ba}.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:18px}.panel h2{margin:0 0 12px;font-size:19px}
+input,textarea{width:100%;background:#0b0e18;color:#fff;border:1px solid #36394c;border-radius:9px;padding:12px;margin:6px 0 12px}textarea{min-height:90px;resize:vertical}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button,.action{background:#1a1d2d;border:1px solid #393d52;color:#e9e7f2;border-radius:9px;padding:9px 13px;cursor:pointer}.tabs button.active,.primary{background:#7652e8;color:white;border-color:#7652e8}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.formgrid .wide{grid-column:1/-1}
+.post{background:#121522;border:1px solid #292d40;border-radius:15px;padding:18px;margin:12px 0}.post-head{display:flex;align-items:center;gap:10px}.avatar{width:38px;height:38px;border-radius:50%;background:#352c59;display:grid;place-items:center;font-weight:800}.post p{line-height:1.65;white-space:pre-wrap}.post-actions{display:flex;gap:8px;flex-wrap:wrap}.post-actions button{font-size:12px}.comment-list{border-top:1px solid #303348;margin-top:14px;padding-top:10px}.comment{padding:8px 0;border-bottom:1px solid #25283a;font-size:13px}.member{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #282c3d;font-size:13px}.dot{width:8px;height:8px;border-radius:50%;background:#6b7280}.dot.online{background:#37d78a}.status{font-size:10px;color:#a9abb9}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.hero{padding:24px}.formgrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<div class="top"><a href="/">← Back to ICEBACK TV</a><span class="eyebrow">THE COMMUNITY CHANNEL</span></div>
+<section class="hero"><div class="eyebrow">WATCH · CONNECT · DISCOVER</div><h1>ICEBACK <span>STREAMERS</span></h1><p>A community for ICEBACK viewers, Zimbabwean drama fans and creators. Share what you are watching, discuss shows and discover other streamers.</p><a class="btn btn-primary" href="#community">Explore the community ↓</a></section>
+<section class="stats" aria-label="Real community statistics">
+<div class="stat"><b id="online-count">—</b><small>Streamers online now</small></div>
+<div class="stat"><b id="streamer-count">—</b><small>Registered streamers</small></div>
+<div class="stat"><b id="visitors-today">—</b><small>Visitors today</small></div>
+<div class="stat"><b id="total-visitors">—</b><small>Unique visitors recorded</small></div>
+</section>
+<div class="layout" id="community">
+<section>
+<div class="panel" id="auth-panel">
+<h2>Join ICEBACK STREAMERS</h2><p class="muted">Create your account or sign in. You can read public posts without an account; signing in is required to post, like, comment or share.</p>
+<div class="tabs"><button class="active" data-auth-tab="login">Sign in</button><button data-auth-tab="register">Create account</button></div>
+<form id="login-form"><input name="identity" placeholder="Email or username" autocomplete="username" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" required><button class="btn btn-primary" type="submit">Sign in</button></form>
+<form id="register-form" hidden><div class="formgrid"><input name="displayName" placeholder="Your display name" required maxlength="70"><input name="username" placeholder="Username (e.g. zimfan)" required minlength="3" maxlength="24"><input class="wide" name="email" type="email" placeholder="Email address" required><input class="wide" name="password" type="password" placeholder="Create password (10+ characters)" required minlength="10"></div><button class="btn btn-primary" type="submit">Create ICEBACK STREAMERS account</button></form>
+<p id="auth-message" role="status" class="muted"></p>
+</div>
+<div class="panel" id="signed-in" hidden><div class="eyebrow">YOUR PROFILE</div><h2 id="welcome-name">Welcome</h2><p class="muted">ICEBACK STREAMERS</p><button class="action" id="logout">Sign out</button></div>
+<div class="panel" id="composer" hidden style="margin-top:14px"><h2>Share with the community</h2><form id="post-form"><textarea name="body" maxlength="2000" placeholder="What are you watching or thinking about?" required></textarea><button class="btn btn-primary" type="submit">Publish post</button></form><p id="post-message" class="muted"></p></div>
+<div style="margin-top:20px"><div class="eyebrow">COMMUNITY FEED</div><h2>What streamers are saying</h2><div id="feed"><p class="muted">Loading real community posts…</p></div></div>
+</section>
+<aside>
+<div class="panel"><h2>Streamers</h2><p class="muted">Real member presence. Online means a signed-in member has checked in during the last 90 seconds.</p><div id="members"><p class="muted">Loading members…</p></div></div>
+<div class="panel" style="margin-top:14px"><h2>Community rules</h2><p class="muted">Be respectful. No harassment, spam, hate or pirated links. Only share videos and promotions you own or have permission to share. Comments and posts may be moderated.</p></div>
+</aside>
+</div>
+</main>
+<script src="/streamers.js" defer></script>
+</body></html>
