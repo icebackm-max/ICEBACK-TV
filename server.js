@@ -60,7 +60,7 @@ const sessionOnly = async (req, res, next) => {
     const result = await pool.query(
       `SELECT k.id, k.status, k.expires_at, d.device_hash
        FROM access_keys k JOIN devices d ON d.access_key_id = k.id
-       WHERE k.id = $1 AND d.device_hash = $2 AND k.expires_at > NOW() - (COALESCE((SELECT grace_days FROM payment_settings WHERE id=1),1) * INTERVAL '1 day')`,
+       WHERE k.id = $1 AND d.device_hash = $2 AND (k.expires_at IS NULL OR k.expires_at > NOW() - (COALESCE((SELECT grace_days FROM payment_settings WHERE id=1),1) * INTERVAL '1 day'))`,
       [payload.keyId, payload.deviceHash]
     );
     const key = result.rows[0];
