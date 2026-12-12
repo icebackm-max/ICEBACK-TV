@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a12"><title>ICEBACK TV — Content Centre</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+.content-wrap{width:min(1180px,calc(100% - 32px));margin:48px auto 80px}
+.hero{padding:28px;border:1px solid rgba(174,151,255,.25);border-radius:20px;background:linear-gradient(125deg,#17182b,#101321 65%,#201735);margin-bottom:20px}
+.hero h1{font:700 clamp(30px,5vw,48px)/1.05 var(--display);margin:10px 0}
+.hero p,.muted{color:#a9a9bc;font-size:13px;line-height:1.6}
+.panel{background:#11131e;border:1px solid var(--line);border-radius:14px;padding:22px;margin:16px 0}
+.panel h2{font:600 20px var(--display);margin:0 0 8px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.form-grid input,.form-grid select,.form-grid textarea,.panel textarea{width:100%;background:#090a12;border:1px solid var(--line);border-radius:8px;color:white;padding:12px;min-width:0}
+.form-grid textarea{grid-column:1/-1;min-height:76px}
+.full{grid-column:1/-1}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.status{font-size:12px;min-height:20px;color:#bfb3ff;margin-top:10px}
+.table-scroll{overflow:auto}.table{width:100%;border-collapse:collapse;font-size:12px;min-width:650px}.table th,.table td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line)}.table th{color:#b8a9f1}
+.logo{width:42px;height:42px;object-fit:contain;background:#fff;border-radius:8px;padding:3px}
+code{overflow-wrap:anywhere;color:#c8bbff}
+@media(max-width:650px){.form-grid{grid-template-columns:1fr}.full,.form-grid textarea{grid-column:auto}.hero,.panel{padding:17px}}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark">I</span><span>ICEBACK<span class="brand-light"> TV</span></span></a><a class="btn btn-outline" href="/admin.html">Admin dashboard ↗</a></header>
+<main class="content-wrap">
+<section class="hero"><div class="eyebrow">STREAMING OPERATIONS</div><h1>ICEBACK Content Centre</h1><p>Prepare channel listings, import multiple channels, check HLS playlist URLs where browser access permits, and publish only feeds you are authorized to distribute.</p><div class="actions"><button class="btn btn-primary" id="refresh">Refresh channels</button><button class="btn btn-outline" id="download-template">Download JSON template</button></div><div id="auth-status" class="status">Checking administrator session…</div></section>
+<section class="panel"><h2>Add a channel</h2><p class="muted">You can save a draft without a stream URL. Publishing requires an HTTPS playback URL. Logos should be direct HTTPS image links.</p>
+<form id="channel-form" class="form-grid">
+<input id="name" required maxlength="120" placeholder="Channel name">
+<input id="number" type="number" min="1" max="9999" placeholder="Channel number (optional)">
+<select id="category"><option value="general">General</option><option value="zimbabwe">Zimbabwe</option><option value="news">News</option><option value="sports">Sports</option><option value="movies">Movies</option><option value="kids">Kids</option><option value="family">Family</option><option value="music">Music</option><option value="documentary">Documentary</option><option value="indian">Indian</option><option value="action">Action</option><option value="lifestyle">Lifestyle</option><option value="religion">Religion</option></select>
+<select id="rating"><option>G</option><option>PG</option><option>12</option><option>15</option><option>18</option></select>
+<input id="logo" type="url" placeholder="Logo image URL (HTTPS)">
+<input id="stream" type="url" placeholder="Authorized HLS .m3u8 URL (HTTPS)">
+<textarea id="description" placeholder="Short channel description"></textarea>
+<label class="full"><input id="publish" type="checkbox"> Publish immediately (only after stream and rights are confirmed)</label>
+<div class="actions full"><button class="btn btn-primary" type="submit">Save channel</button><button class="btn btn-outline" id="test-stream" type="button">Test HLS URL</button></div>
+</form><div id="form-status" class="status" aria-live="polite"></div>
+</section>
+<section class="panel"><h2>Bulk import channels</h2><p class="muted">Paste a JSON array or upload a JSON file. Each item supports: name, channelNumber, category, parentalRating, logoUrl, playbackUrl, description, sortOrder, isPublished. Imported records are created as drafts unless isPublished is true and a stream URL is supplied.</p>
+<textarea id="bulk-json" rows="9" placeholder='[{"name":"My licensed channel","category":"general","logoUrl":"https://example.com/logo.png","playbackUrl":"https://provider.example/live/channel.m3u8","isPublished":false}]'></textarea>
+<div class="actions"><label class="btn btn-outline" for="json-file">Choose JSON file</label><input id="json-file" type="file" accept=".json,application/json" hidden><button class="btn btn-primary" id="import-json" type="button">Import channels</button></div><div id="import-status" class="status" aria-live="polite"></div>
+</section>
+<section class="panel"><h2>Channel library</h2><p class="muted">Manage channel drafts and published channels. Stream checks are indicative only: a browser CORS restriction can prevent verification even when a provider's player can play the feed.</p>
+<div class="table-scroll"><table class="table"><thead><tr><th>Logo</th><th>Channel</th><th>Category</th><th>Stream</th><th>Status</th><th>Action</th></tr></thead><tbody id="channel-rows"><tr><td colspan="6">Loading…</td></tr></tbody></table></div><div id="library-status" class="status"></div>
+</section>
+<section class="panel"><h2>Important before going live</h2><p class="muted">A logo or public website link is not a TV feed. Obtain a broadcaster/provider's written permission and its authorized HLS playback URL. Do not copy subscription streams, bypass DRM, or rebroadcast channels just because their website is free to watch. ICEBACK does not host or create the broadcaster's live signal.</p></section>
+</main>
+<script src="/content-centre.js" defer></script>
+</body></html>
