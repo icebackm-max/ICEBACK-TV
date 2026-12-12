@@ -1,6 +1,7 @@
 const token = localStorage.getItem('iceback-session');
 const welcomeVoiceButton = document.querySelector('#member-welcome-voice');
 const welcomeVoiceMessage = document.querySelector('#welcome-voice-message');
+const memberWelcomeVoiceMessage = document.querySelector('#member-welcome-voice-message');
 function findFemaleEnglishVoice() {
   if (!('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
@@ -11,6 +12,7 @@ function findFemaleEnglishVoice() {
 function speakMemberWelcome() {
   if (!('speechSynthesis' in window)) {
     if (welcomeVoiceMessage) welcomeVoiceMessage.textContent='Voice playback is not supported in this browser. You can still enjoy ICEBACK TV.';
+    if (memberWelcomeVoiceMessage) memberWelcomeVoiceMessage.textContent='Voice playback is not supported in this browser.';
     return;
   }
   window.speechSynthesis.cancel();
@@ -19,7 +21,9 @@ function speakMemberWelcome() {
   const preferredVoice=findFemaleEnglishVoice();
   if (preferredVoice) speech.voice=preferredVoice;
   window.speechSynthesis.speak(speech);
-  if (welcomeVoiceMessage) welcomeVoiceMessage.textContent=preferredVoice ? 'Playing your ICEBACK welcome.' : 'Playing your welcome using the best available English voice on this device.';
+  const voiceStatus=preferredVoice ? 'Playing your ICEBACK welcome.' : 'Playing your welcome using the best available English voice on this device.';
+  if (welcomeVoiceMessage) welcomeVoiceMessage.textContent=voiceStatus;
+  if (memberWelcomeVoiceMessage) memberWelcomeVoiceMessage.textContent=voiceStatus;
 }
 welcomeVoiceButton?.addEventListener('click',speakMemberWelcome);
 document.querySelector('#welcome-voice-replay')?.addEventListener('click',speakMemberWelcome);
