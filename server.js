@@ -117,6 +117,25 @@ app.get('/api/keys/status', sessionOnly, async (req, res) => {
   const devices = await pool.query('SELECT device_name, first_seen_at, last_seen_at FROM devices WHERE access_key_id = $1 ORDER BY last_seen_at DESC', [req.entitlement.id]);
   res.json({ active: true, expiresAt: req.entitlement.expires_at, devices: devices.rows });
 });
+app.post('/api/waitlist', async (req, res, next) => {
+  try {
+    const customerName = String(req.body?.name || '').trim().slice(0, 100);
+    const phone = String(req.body?.phone || '').replace(/[\s().-]/g, '').slice(0, 20);
+    const interest = String(req.body?.interest || '');
+    const tvBrand = String(req.body?.tvBrand || '').trim().slice(0, 80) || null;
+    const tvModel = String(req.body?.tvModel || '').trim().slice(0, 100) || null;
+    if (customerName.length < 2) return res.status(400).json({ error: 'Please enter your name.' });
+    if (!/^\+?[0-9]{7,15}$/.test(phone)) return res.status(400).json({ error: 'Enter a valid WhatsApp or phone number with country code.' });
+    if (!['android_apk', 'smart_tv'].includes(interest)) return res.status(400).json({ error: 'Choose Android APK or Smart TV.' });
+    if (interest === 'smart_tv' && !tvBrand) return res.status(400).json({ error: 'Choose or enter your TV brand.' });
+    const result = await pool.query(
+      'INSERT INTO device_waitlist (customer_name, phone, interest, tv_brand, tv_model) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      [customerName, phone, interest, interest === 'smart_tv' ? tvBrand : null, interest === 'smart_tv' ? tvModel : null]
+    );
+    res.status(201).json({ ok: true, id: result.rows[0].id, message: 'You are on the ICEBACK TV notification list.' });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/catalogue', (_req, res) => res.json({
   sections: [
     { id: 'featured', title: 'Featured tonight', items: [] },
@@ -144,6 +163,19 @@ app.get('/api/admin/keys', adminOnly, async (_req, res, next) => {
   try {
     const result = await pool.query('SELECT id, label, status, expires_at, max_devices, created_at, revoked_at FROM access_keys ORDER BY created_at DESC LIMIT 200');
     res.json({ keys: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/waitlist', adminOnly, async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id, customer_name, phone, interest, tv_brand, tv_model, notified_at, created_at FROM device_waitlist ORDER BY created_at DESC LIMIT 500');
+    res.json({ customers: result.rows });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/waitlist/:id/notified', adminOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('UPDATE device_waitlist SET notified_at=NOW() WHERE id=$1 RETURNING id, notified_at', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Waiting-list entry not found.' });
+    res.json({ customer: result.rows[0] });
   } catch (e) { next(e); }
 });
 app.post('/api/admin/keys', adminOnly, async (req, res, next) => {

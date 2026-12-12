@@ -68,3 +68,36 @@ fetch('/api/config').then(r => r.json()).then(config => {
     link.closest('.device-card').querySelector('.status-pill').classList.add('status-ready');
   }
 }).catch(() => {});
+
+const waitlistForm = $('#waitlist-form');
+if (waitlistForm) {
+  const interestSelect = $('#waitlist-interest');
+  const tvDetails = $('#tv-details');
+  const tvBrand = $('#tv-brand');
+  const syncTvFields = () => {
+    const visible = interestSelect.value === 'smart_tv';
+    tvDetails.hidden = !visible;
+    tvBrand.required = visible;
+  };
+  interestSelect.addEventListener('change', syncTvFields);
+  syncTvFields();
+  waitlistForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = waitlistForm.querySelector('button[type="submit"]');
+    const message = $('#waitlist-message');
+    const payload = Object.fromEntries(new FormData(waitlistForm).entries());
+    button.disabled = true;
+    message.textContent = 'Adding you to the notification list…';
+    message.className = '';
+    try {
+      const response = await fetch('/api/waitlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not submit your request.');
+      message.textContent = 'Thank you! You’re on the ICEBACK TV notification list.';
+      message.className = 'success';
+      waitlistForm.reset();
+      syncTvFields();
+    } catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+}
