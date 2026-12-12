@@ -569,8 +569,8 @@ app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
   try {
     const result = await pool.query(`SELECT
       COUNT(*)::int AS total_keys,
-      COUNT(*) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW()))::int AS active_keys,
-      COUNT(*) FILTER (WHERE status = 'revoked' OR (expires_at IS NOT NULL AND expires_at <= NOW()))::int AS inactive_keys,
+      COUNT(*) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW() - (COALESCE((SELECT grace_days FROM payment_settings WHERE id=1),1) * INTERVAL '1 day')))::int AS active_keys,
+      COUNT(*) FILTER (WHERE status = 'revoked' OR (expires_at IS NOT NULL AND expires_at <= NOW() - (COALESCE((SELECT grace_days FROM payment_settings WHERE id=1),1) * INTERVAL '1 day')))::int AS inactive_keys,
       (SELECT COUNT(*)::int FROM devices) AS registered_devices
       FROM access_keys`);
     res.json(result.rows[0]);
