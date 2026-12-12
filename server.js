@@ -120,12 +120,12 @@ app.get('/api/keys/status', sessionOnly, async (req, res) => {
 app.post('/api/waitlist', async (req, res, next) => {
   try {
     const customerName = String(req.body?.name || '').trim().slice(0, 100);
-    const phone = String(req.body?.phone || '').replace(/[\\s().-]/g, '').slice(0, 20);
+    const phone = String(req.body?.phone || '').replace(/[\s().-]/g, '').slice(0, 20);
     const interest = String(req.body?.interest || '');
     const tvBrand = String(req.body?.tvBrand || '').trim().slice(0, 80) || null;
     const tvModel = String(req.body?.tvModel || '').trim().slice(0, 100) || null;
     if (customerName.length < 2) return res.status(400).json({ error: 'Please enter your name.' });
-    if (!/^\\+?[0-9]{7,15}$/.test(phone)) return res.status(400).json({ error: 'Enter a valid WhatsApp or phone number with country code.' });
+    if (!/^\+?[0-9]{7,15}$/.test(phone)) return res.status(400).json({ error: 'Enter a valid WhatsApp or phone number with country code.' });
     if (!['android_apk', 'smart_tv'].includes(interest)) return res.status(400).json({ error: 'Choose Android APK or Smart TV.' });
     if (interest === 'smart_tv' && !tvBrand) return res.status(400).json({ error: 'Choose or enter your TV brand.' });
     const result = await pool.query(
