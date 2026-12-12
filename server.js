@@ -182,4 +182,9 @@ app.use('/api', (err, _req, res, _next) => {
   res.status(500).json({ error: 'Unexpected server error.' });
 });
 app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
-app.listen(port, () => console.log(`ICEBACK TV listening on ${port}`));
+if (require.main === module) {
+  app.listen(port, () => console.log(`ICEBACK TV listening on ${port}`));
+}
+
+// Vercel imports the Express app as a serverless function.
+module.exports = app;
