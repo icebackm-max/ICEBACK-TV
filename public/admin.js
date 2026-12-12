@@ -14,7 +14,7 @@ function showDashboard() {
 }
 async function refresh() {
   try {
-    const [stats, keys, waitlist, catalogue, channels, programmes, creatorSubmissions] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes'), api('/api/admin/creator-submissions')]);
+    const [stats, keys, waitlist, catalogue, channels, programmes, creatorSubmissions, paymentSummary, paymentOrders, paymentSettings] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes'), api('/api/admin/creator-submissions'), api('/api/admin/payments/summary'), api('/api/admin/payments/orders'), api('/api/admin/payments/settings')]);
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;
@@ -26,9 +26,11 @@ async function refresh() {
     $('#waitlist-body').innerHTML = waitlist.customers.map(c => '<tr><td>' + escapeHtml(c.customer_name) + '</td><td>' + escapeHtml(c.phone) + '</td><td>' + (c.interest === 'android_apk' ? 'Android APK' : 'Smart TV') + '</td><td>' + escapeHtml([c.tv_brand, c.tv_model].filter(Boolean).join(' / ') || '—') + '</td><td>' + new Date(c.created_at).toLocaleDateString() + '</td><td>' + (c.notified_at ? 'Notified' : 'Waiting') + '</td><td>' + (c.notified_at ? '—' : '<button class="danger" data-notified="' + c.id + '">Mark notified</button>') + '</td></tr>').join('') || '<tr><td colspan="7">No notification requests yet.</td></tr>';
     $('#creator-submissions-body').innerHTML = creatorSubmissions.submissions.map(s => '<tr><td><strong>' + escapeHtml(s.title) + '</strong><br><small>' + escapeHtml(s.display_name) + ' (@' + escapeHtml(s.username) + ')</small><br><small>' + escapeHtml(s.category) + '</small></td><td>' + escapeHtml(s.content_type) + '</td><td>' + new Date(s.release_date).toLocaleDateString() + '</td><td>' + (s.rights_confirmed ? 'Yes' : 'No') + '</td><td><a href="' + escapeHtml(s.poster_url) + '" target="_blank" rel="noopener">Poster</a> · <a href="' + escapeHtml(s.playback_url) + '" target="_blank" rel="noopener">Preview</a>' + (s.trailer_url ? ' · <a href="' + escapeHtml(s.trailer_url) + '" target="_blank" rel="noopener">Trailer</a>' : '') + '</td><td>' + escapeHtml(s.status) + (s.review_note ? '<br><small>' + escapeHtml(s.review_note) + '</small>' : '') + '</td><td><button class="danger" data-review-submission="' + s.id + '" data-review-status="approved">Approve</button> <button class="danger" data-review-submission="' + s.id + '" data-review-status="rejected">Reject</button></td></tr>').join('') || '<tr><td colspan="7">No creator submissions yet.</td></tr>';
 $('#keys-body').innerHTML = keys.keys.map(k => {
-      const expired = k.expires_at && new Date(k.expires_at) <= new Date();
-      const status = k.status === 'revoked' ? 'Revoked' : expired ? 'Expired' : 'Active';
-      return '<tr><td>' + k.id + '</td><td>' + escapeHtml(k.label || '—') + '</td><td>' + status + '</td><td>' + (k.expires_at ? new Date(k.expires_at).toLocaleString() : 'Lifetime') + '</td><td>' + k.max_devices + '</td><td>' + (status === 'Active' ? '<button class="danger" data-revoke="' + k.id + '">Revoke</button>' : '—') + '</td></tr>';
+      const graceDays = Number(paymentSettings.settings.grace_days ?? 1);
+      const pastExpiry = k.expires_at && new Date(k.expires_at).getTime() <= Date.now();
+      const expired = k.expires_at && new Date(k.expires_at).getTime() + graceDays * 86400000 <= Date.now();
+      const status = k.status === 'revoked' ? 'Revoked' : expired ? 'Expired' : pastExpiry ? 'Grace period' : 'Active';
+      return '<tr><td>' + k.id + '</td><td>' + escapeHtml(k.label || '—') + '</td><td>' + status + '</td><td>' + (k.expires_at ? new Date(k.expires_at).toLocaleString() : 'Lifetime') + '</td><td>' + k.max_devices + '</td><td>' + (status !== 'Revoked' && status !== 'Expired' ? '<button class="danger" data-revoke="' + k.id + '">Revoke</button>' : '—') + '</td></tr>';
     }).join('') || '<tr><td colspan="6">No keys created yet.</td></tr>';
   } catch (error) {
     $('#login-message').textContent = error.message;
@@ -164,4 +166,60 @@ $('#creator-submissions-body').addEventListener('click', async event => {
     await api('/api/admin/creator-submissions/' + button.dataset.reviewSubmission, { method: 'PATCH', body: JSON.stringify({ status, reviewNote: note }) });
     await refresh();
   } catch (error) { alert(error.message); }
+});
+
+$('#payment-settings-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const message=$('#payment-settings-message');
+  try {
+    await api('/api/admin/payments/settings',{method:'PUT',body:JSON.stringify({
+      ecocashNumber:$('#ecocash-number').value,ecocashAccountName:$('#ecocash-name').value,
+      onemoneyNumber:$('#onemoney-number').value,onemoneyAccountName:$('#onemoney-name').value,
+      currency:$('#payment-currency').value,graceDays:Number($('#payment-grace').value)
+    })});
+    message.textContent='Payment receiving details saved.';message.className='admin-message success';await refresh();
+  } catch(e){message.textContent=e.message;}
+});
+$('#payment-package-form').addEventListener('submit', async event => {
+  event.preventDefault();const message=$('#package-message');
+  try {
+    const id=$('#package-id').value;
+    await api('/api/admin/payments/packages',{method:'POST',body:JSON.stringify({
+      id:id?Number(id):null,name:$('#package-name').value,description:$('#package-description').value,
+      price:Number($('#package-price').value),currency:$('#package-currency').value,
+      durationDays:Number($('#package-days').value),maxDevices:Number($('#package-devices').value),
+      isActive:$('#package-active').checked
+    })});
+    message.textContent='Subscription package saved.';message.className='admin-message success';
+    $('#package-id').value='';await refresh();
+  } catch(e){message.textContent=e.message;}
+});
+$('#payment-packages-body').addEventListener('click',event=>{
+  const button=event.target.closest('[data-edit-package]');if(!button)return;
+  api('/api/admin/payments/settings').then(d=>{
+    const p=d.packages.find(x=>String(x.id)===button.dataset.editPackage);if(!p)return;
+    $('#package-id').value=p.id;$('#package-name').value=p.name;$('#package-description').value=p.description||'';
+    $('#package-price').value=p.price;$('#package-currency').value=p.currency;$('#package-days').value=p.duration_days;
+    $('#package-devices').value=p.max_devices;$('#package-active').checked=p.is_active;
+    $('#package-name').focus();
+  }).catch(e=>alert(e.message));
+});
+$('#payment-orders-body').addEventListener('click',async event=>{
+  const approve=event.target.closest('[data-approve-payment]');const reject=event.target.closest('[data-reject-payment]');
+  if(!approve&&!reject)return;
+  try {
+    if(approve){
+      if(!confirm('Have you verified this transaction in the actual EcoCash or OneMoney merchant account?'))return;
+      const note=prompt('Optional administrator note:')||'';
+      const result=await api('/api/admin/payments/orders/'+approve.dataset.approvePayment+'/approve',{method:'POST',body:JSON.stringify({adminNote:note})});
+      $('#payment-review-message').textContent=result.accessKey?'APPROVED — NEW ACCESS KEY (copy now): '+result.accessKey+' · Expires: '+new Date(result.expiresAt).toLocaleString():result.message+' Expires: '+new Date(result.expiresAt).toLocaleString();
+      $('#payment-review-message').className='admin-message success';
+    } else {
+      const note=prompt('Reason for rejecting this payment:');if(!note||!note.trim())return;
+      await api('/api/admin/payments/orders/'+reject.dataset.rejectPayment+'/reject',{method:'POST',body:JSON.stringify({adminNote:note})});
+      $('#payment-review-message').textContent='Payment order rejected.';$('#payment-review-message').className='admin-message';
+    }
+    await refresh();
+    if(approve){ $('#payment-review-message').textContent=result.accessKey?'APPROVED — NEW ACCESS KEY (copy now): '+result.accessKey+' · Expires: '+new Date(result.expiresAt).toLocaleString():result.message+' Expires: '+new Date(result.expiresAt).toLocaleString(); $('#payment-review-message').className='admin-message success'; }
+  } catch(e){alert(e.message);}
 });
