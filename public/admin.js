@@ -14,7 +14,11 @@ function showDashboard() {
 }
 async function refresh() {
   try {
-    const [stats, keys, waitlist, catalogue, channels, programmes, creatorSubmissions, paymentSummary, paymentOrders, paymentSettings] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes'), api('/api/admin/creator-submissions'), api('/api/admin/payments/summary'), api('/api/admin/payments/orders'), api('/api/admin/payments/settings')]);
+    const [stats, keys, waitlist, catalogue, channels, programmes, creatorSubmissions, paymentSummary, paymentOrders, paymentSettings, visitorStats] = await Promise.all([api('/api/admin/overview'), api('/api/admin/keys'), api('/api/admin/waitlist'), api('/api/admin/catalogue'), api('/api/admin/channels'), api('/api/admin/programmes'), api('/api/admin/creator-submissions'), api('/api/admin/payments/summary'), api('/api/admin/payments/orders'), api('/api/admin/payments/settings'), api('/api/admin/visitor-stats')]);
+    $('#visitor-total').textContent = Number(visitorStats.total_visitors).toLocaleString();
+    $('#visitor-today').textContent = Number(visitorStats.visitors_today).toLocaleString();
+    $('#visitor-pageviews').textContent = Number(visitorStats.total_page_views).toLocaleString();
+    $('#visitor-recent').textContent = Number(visitorStats.recent_browser_pages).toLocaleString();
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;

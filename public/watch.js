@@ -1,4 +1,15 @@
 const token = localStorage.getItem('iceback-session');
+const welcomeVoiceButton = document.querySelector('#member-welcome-voice');
+function speakMemberWelcome() {
+  if (!('speechSynthesis' in window)) { document.querySelector('#welcome-voice-message').textContent='Voice playback is not supported in this browser.'; return; }
+  window.speechSynthesis.cancel();
+  const speech = new SpeechSynthesisUtterance('Welcome to ICEBACK TV. Your membership is now active. Explore live television, movies, series and more. Choose a channel, check the TV guide, and enjoy your entertainment. Thank you for being part of ICEBACK TV.');
+  speech.lang='en-US'; speech.rate=0.94; speech.pitch=1.02;
+  window.speechSynthesis.speak(speech);
+  document.querySelector('#welcome-voice-message').textContent='Playing your ICEBACK TV welcome.';
+}
+welcomeVoiceButton?.addEventListener('click',speakMemberWelcome);
+if(new URLSearchParams(location.search).get('welcome')==='1') document.querySelector('#first-welcome')?.classList.add('visible');
 const detail = document.querySelector('#member-detail');
 const errorBox = document.querySelector('#member-error');
 const grid = document.querySelector('#catalogue-grid');
@@ -9,6 +20,24 @@ let activeFilter = 'all';
 let activeChannelCategory = 'all';
 let kidsMode = false;
 let hlsInstance = null;
+let qualityMode = localStorage.getItem('iceback-quality-mode') || 'auto';
+const qualitySelect = document.querySelector('#quality-mode');
+if (qualitySelect) qualitySelect.value = qualityMode;
+function applyQualityMode() {
+  if (!hlsInstance || !hlsInstance.levels?.length) return;
+  const levels = hlsInstance.levels;
+  if (qualityMode === 'auto') { hlsInstance.autoLevelCapping = -1; hlsInstance.currentLevel = -1; return; }
+  const maxHeight = qualityMode === 'saver' ? 480 : 1080;
+  let cap = -1;
+  levels.forEach((level,index) => { if ((level.height || 0) <= maxHeight && (cap < 0 || level.height >= levels[cap].height)) cap=index; });
+  if (cap < 0) cap = 0;
+  hlsInstance.autoLevelCapping = cap;
+  hlsInstance.currentLevel = -1;
+}
+qualitySelect?.addEventListener('change', () => {
+  qualityMode = qualitySelect.value; localStorage.setItem('iceback-quality-mode',qualityMode); applyQualityMode();
+  document.querySelector('#player-message').textContent = qualityMode==='saver'?'Data saver selected. Stream quality depends on the provider.':qualityMode==='hd'?'HD selected (up to 1080p where available).':'Automatic quality selected.';
+});
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 async function memberApi(url) {
   const response = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
@@ -42,7 +71,8 @@ async function playTitle(id) {
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = url;
     } else if (window.Hls && Hls.isSupported() && /\.m3u8(?:$|\?)/i.test(url)) {
-      hlsInstance = new Hls();
+      hlsInstance = new Hls({ capLevelToPlayerSize: true, maxBufferLength: qualityMode==='saver' ? 12 : 30, startLevel: -1 });
+      hlsInstance.on(Hls.Events.MANIFEST_PARSED, applyQualityMode);
       hlsInstance.loadSource(url);
       hlsInstance.attachMedia(video);
       hlsInstance.on(Hls.Events.ERROR, (_event, info) => {
@@ -67,7 +97,7 @@ async function loadChannels() {
     const data = await memberApi('/api/channels?' + params.toString());
     channelGrid.innerHTML = data.channels.map(channel => {
       const logo = channel.logo_url ? '<img src="' + escapeHtml(channel.logo_url) + '" alt="' + escapeHtml(channel.name) + '">' : escapeHtml(channel.name.slice(0,2).toUpperCase());
-      return '<article class="channel-card"><div class="channel-logo">' + logo + '</div><h3>' + escapeHtml(channel.channel_number ? channel.channel_number + '. ' + channel.name : channel.name) + '</h3><p>' + escapeHtml(channel.description || channel.category) + '</p><div class="channel-meta"><span>' + escapeHtml(channel.category.toUpperCase()) + '</span><span>' + escapeHtml(channel.parental_rating) + '</span></div><div class="channel-actions"><button class="btn btn-primary" data-channel-play="' + channel.id + '">▶ Watch</button><button class="btn btn-outline" data-channel-guide="' + channel.id + '" data-channel-name="' + escapeHtml(channel.name) + '">Guide</button></div></article>';
+      return '<article class="channel-card"><div class="channel-live-tag">LIVE CHANNEL</div><div class="channel-logo">' + logo + '</div><h3>' + escapeHtml(channel.channel_number ? String(channel.channel_number).padStart(2,'0') + ' · ' + channel.name : channel.name) + '</h3><p>' + escapeHtml(channel.description || channel.category) + '</p><div class="channel-meta"><span>' + escapeHtml(channel.category.toUpperCase()) + '</span><span>' + escapeHtml(channel.parental_rating) + ' RATING</span></div><div class="channel-actions"><button class="btn btn-primary" data-channel-play="' + channel.id + '">▶ Watch</button><button class="btn btn-outline" data-channel-guide="' + channel.id + '" data-channel-name="' + escapeHtml(channel.name) + '">TV Guide</button></div></article>';
     }).join('') || '<p class="muted">No channels in this category yet. We will add licensed channels as providers are connected.</p>';
   } catch (error) { channelGrid.innerHTML = '<p class="member-error">' + escapeHtml(error.message) + '</p>'; }
 }
@@ -91,7 +121,7 @@ async function playChannel(id) {
     const url = data.playbackUrl;
     if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = url;
     else if (window.Hls && Hls.isSupported() && /\\.m3u8(?:$|\\?)/i.test(url)) {
-      hlsInstance = new Hls(); hlsInstance.loadSource(url); hlsInstance.attachMedia(video);
+      hlsInstance = new Hls({ capLevelToPlayerSize: true, maxBufferLength: qualityMode==='saver' ? 12 : 30, startLevel: -1 }); hlsInstance.on(Hls.Events.MANIFEST_PARSED, applyQualityMode); hlsInstance.loadSource(url); hlsInstance.attachMedia(video);
       hlsInstance.on(Hls.Events.ERROR, (_event, info) => { if (info.fatal) document.querySelector('#player-message').textContent = 'Channel unavailable. Check the provider stream and CORS permissions.'; });
     } else video.src = url;
     video.play().then(() => { document.querySelector('#player-message').textContent = ''; }).catch(() => { document.querySelector('#player-message').textContent = 'Press play to start the channel.'; });

@@ -74,6 +74,31 @@ const sessionOnly = async (req, res, next) => {
   }
 };
 
+const assistantLimiter = rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false });
+app.post('/api/assistant', assistantLimiter, async (req,res) => {
+  try {
+    const apiKey=process.env.AI_API_KEY;
+    const model=process.env.AI_MODEL;
+    if(!apiKey||!model) return res.status(503).json({error:'ICEBACK AI help is not configured yet. The administrator must add AI_API_KEY and AI_MODEL in Render.'});
+    const incoming=Array.isArray(req.body?.messages)?req.body.messages.slice(-8):[];
+    const messages=incoming.filter(m=>['user','assistant'].includes(m?.role)&&typeof m.content==='string')
+      .map(m=>({role:m.role,content:m.content.trim().slice(0,1200)})).filter(m=>m.content);
+    if(!messages.length||messages[messages.length-1].role!=='user') return res.status(400).json({error:'Send a question first.'});
+    const response=await fetch(process.env.AI_API_URL||'https://api.openai.com/v1/chat/completions',{
+      method:'POST',headers:{'Authorization':'Bearer '+apiKey,'Content-Type':'application/json'},
+      body:JSON.stringify({model,messages:[{role:'system',content:'You are ICEBACK TV Help, a friendly English-language support assistant. Help people understand ICEBACK TV, subscription packages, EcoCash and OneMoney checkout, activation, renewals, channel navigation, playback, data saver settings, Android TV setup and troubleshooting. Give clear numbered steps. Never claim a payment is verified, never request wallet PINs, OTPs, passwords or full card details, and never say content is available unless the ICEBACK service actually lists it. Explain that streams require internet data and that HD depends on provider renditions. If asked about a payment, direct users to the official payment flow and support when needed. For unrelated questions, answer briefly and safely, but make clear you are the ICEBACK TV helper.'},...messages],temperature:0.35,max_tokens:550}),
+      signal:AbortSignal.timeout(20000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) return res.status(502).json({error:'AI service is temporarily unavailable. Please try again later.'});
+    const answer=data.choices?.[0]?.message?.content;
+    if(typeof answer!=='string'||!answer.trim()) return res.status(502).json({error:'AI did not return a reply. Please try again.'});
+    res.json({reply:answer.trim()});
+  } catch(error) {
+    console.error('ICEBACK assistant error:',error.message);
+    res.status(502).json({error:'AI help could not respond just now. Please try again.'});
+  }
+});
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
 app.get('/api/config', (_req, res) => res.json({ apkUrl: process.env.PUBLIC_APK_URL || null, whatsappNumber: process.env.WHATSAPP_NUMBER || '263788377887' }));
 
@@ -86,10 +111,23 @@ app.get('/api/payments/options', async (_req, res, next) => {
     ]);
     const config = settings.rows[0] || {};
     res.json({ packages: packages.rows, methods: {
-      ecocash: { enabled: Boolean(config.ecocash_number), number: config.ecocash_number, accountName: config.ecocash_account_name },
-      onemoney: { enabled: Boolean(config.onemoney_number), number: config.onemoney_number, accountName: config.onemoney_account_name }
+      ecocash: { enabled: Boolean(config.ecocash_number) },
+      onemoney: { enabled: Boolean(config.onemoney_number) }
     }});
   } catch (error) { next(error); }
+});
+app.get('/api/payments/instructions/:method', async (req,res,next) => {
+  try {
+    const method=String(req.params.method||'').toLowerCase();
+    if(!['ecocash','onemoney'].includes(method)) return res.status(400).json({error:'Choose EcoCash or OneMoney.'});
+    const result=await pool.query('SELECT ecocash_number,ecocash_account_name,onemoney_number,onemoney_account_name FROM payment_settings WHERE id=1');
+    const row=result.rows[0]||{};
+    const number=method==='ecocash'?row.ecocash_number:row.onemoney_number;
+    const accountName=method==='ecocash'?row.ecocash_account_name:row.onemoney_account_name;
+    if(!number) return res.status(404).json({error:'This payment method is not configured yet.'});
+    res.set('Cache-Control','no-store');
+    res.json({method,number,accountName});
+  } catch(error){next(error);}
 });
 app.post('/api/payments/orders', async (req, res, next) => {
   try {
@@ -213,7 +251,7 @@ app.get('/api/catalogue/:id/play', sessionOnly, async (req, res, next) => {
     res.json({ id: result.rows[0].id, title: result.rows[0].title, playbackUrl: result.rows[0].playback_url });
   } catch (e) { next(e); }
 });
-const TV_CATEGORIES = ['kids','family','indian','action','movies','news','sports','music','documentary','lifestyle','religion','general'];
+const TV_CATEGORIES = ['kids','family','indian','action','movies','news','sports','music','documentary','lifestyle','religion','general','zimbabwe'];
 const TV_RATINGS = ['G','PG','12','15','18'];
 app.get('/api/channels', sessionOnly, async (req, res, next) => {
   try {
@@ -564,6 +602,16 @@ app.post('/api/admin/payments/orders/:id/reject', adminOnly, async (req,res,next
   } catch(error){next(error);}
 });
 
+app.get('/api/admin/visitor-stats', adminOnly, async (_req,res,next) => {
+  try {
+    const result=await pool.query(`SELECT
+      (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits) AS total_visitors,
+      (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits WHERE visit_date=CURRENT_DATE) AS visitors_today,
+      (SELECT COALESCE(SUM(page_views),0)::int FROM website_visits) AS total_page_views,
+      (SELECT COUNT(*)::int FROM website_visits WHERE last_seen_at > NOW()-INTERVAL '5 minutes') AS recent_browser_pages`);
+    res.json(result.rows[0]);
+  } catch(error){next(error);}
+});
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
 app.get('/api/admin/overview', adminOnly, async (_req, res, next) => {
   try {

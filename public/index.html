@@ -26,7 +26,7 @@
         <div class="eyebrow"><span class="pulse"></span> ENTERTAINMENT, WITHOUT LIMITS</div>
         <h1>Your world.<br><span>One screen.</span></h1>
         <p class="hero-lead">Movies that move you. Series you can't pause. Live moments you don't want to miss. Welcome to a richer way to watch.</p>
-        <div class="hero-actions"><button class="btn btn-primary btn-large" id="hero-key"> <span>✧</span> Unlock your experience</button><a class="btn btn-outline btn-large" href="#explore">Explore the platform <span>↗</span></a></div>
+        <div class="hero-actions"><button class="btn btn-primary btn-large" id="hero-key"> <span>✧</span> Unlock your experience</button><a class="btn btn-outline btn-large" href="#explore">Explore the platform <span>↗</span></a><button class="btn btn-ghost" id="welcome-voice" type="button">▶ Hear ICEBACK welcome</button></div>
         <div class="hero-proof"><div class="proof-avatars"><i>✦</i><i>▶</i><i>●</i></div><span>One destination for every screen</span></div>
       </div>
       <div class="hero-art" aria-label="Featured entertainment artwork">
@@ -74,8 +74,10 @@
     </section>
     <section class="final-cta"><div class="eyebrow">THE GOOD STUFF STARTS HERE</div><h2>Ready when <span>you are.</span></h2><p>Talk to our team and get your personal access key.</p><a class="btn btn-primary btn-large" href="https://wa.me/263788377887?text=Hello%20ICEBACK%20TV%2C%20I%27m%20ready%20to%20get%20started." target="_blank" rel="noopener">Chat with ICEBACK TV ↗</a></section>
   </main>
-  <footer class="footer"><a class="brand" href="#"><span class="brand-mark">I</span><span>ICEBACK<span class="brand-light"> TV</span></span></a><span>© <span id="year"></span> ICEBACK TV. All rights reserved.</span><div><a href="https://wa.me/263788377887" target="_blank" rel="noopener">Contact</a><a href="/payments.html">Pay / Renew</a><a href="/admin.html">Admin</a></div></footer>
+  <footer class="footer"><a class="brand" href="#"><span class="brand-mark">I</span><span>ICEBACK<span class="brand-light"> TV</span></span></a><span>© <span id="year"></span> ICEBACK TV. All rights reserved.</span><span class="visitor-counter">Visitors: <b id="visitor-count">—</b></span><div><a href="https://wa.me/263788377887" target="_blank" rel="noopener">Contact</a><a href="/payments.html">Pay / Renew</a><a href="/admin.html">Admin</a></div></footer>
   <dialog id="key-dialog" class="key-dialog"><button class="dialog-close" id="close-key" aria-label="Close">×</button><div class="eyebrow">MEMBER ACCESS</div><h2>Welcome back.</h2><p>Enter your personal access key to unlock your membership on this device.</p><form id="activate-form"><label for="access-code">ACCESS KEY</label><input id="access-code" name="code" placeholder="ICE-XXXX-XXXX-XXXX" autocomplete="off" required><button class="btn btn-primary btn-large" type="submit">Activate access ↗</button><div id="activate-message" role="status"></div></form><a class="dialog-help" href="/payments.html">Pay or renew your subscription</a><a class="dialog-help" href="https://wa.me/263788377887?text=I%20need%20help%20with%20my%20ICEBACK%20TV%20access%20key." target="_blank" rel="noopener">Need a key? Contact us on WhatsApp</a></dialog>
   <script src="/app.js" defer></script>
+<div id="iceback-assistant" class="iceback-assistant"><button type="button" class="assistant-launch" data-assistant-toggle>✦ ICEBACK AI Help</button><section class="assistant-panel" hidden><div class="assistant-head"><strong>ICEBACK AI Help</strong><button type="button" data-assistant-toggle aria-label="Close assistant">×</button></div><div class="assistant-messages"><div class="assistant-message assistant">Hello! I can guide you through ICEBACK TV, payments, activation, TV setup and playback.</div></div><form><input maxlength="1200" placeholder="Ask how to pay, activate or watch…" aria-label="Ask ICEBACK AI"><button type="submit">Send</button></form><small>Never share your wallet PIN, OTP or passwords.</small></section></div><script src="/assistant.js" defer></script>
+<script src="/visitor.js" defer></script>
 </body>
 </html>
