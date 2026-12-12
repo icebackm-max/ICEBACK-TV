@@ -2,29 +2,55 @@
 
 Premium streaming platform starter for licensed movies, series, live television and sports.
 
+## Deploy on Vercel
+
+This project runs as an Express application inside a Vercel Node.js Function. The files in `public/` provide the web/PWA interface.
+
+1. Push this repository to GitHub.
+2. In Vercel, choose **Add New → Project**, import `icebackm-max/ICEBACK-TV`, and keep the project root at the repository root.
+3. Use the Node.js runtime. Vercel can detect the project automatically; the install command is `npm install`.
+4. Add the environment variables listed below in **Project → Settings → Environment Variables**.
+5. Deploy.
+
+### Required environment variables
+
+- `NODE_ENV` = `production`
+- `DATABASE_URL` = connection string for an external PostgreSQL database (Vercel does not create this database automatically).
+- `ADMIN_API_KEY` = a long, random secret used for admin API access.
+- `SESSION_SECRET` = a different long, random secret used to sign sessions.
+
+Optional:
+- `WHATSAPP_NUMBER` = `263788377887`
+- `PUBLIC_APK_URL` = public URL of your signed Android APK, when available.
+- `PUBLIC_APP_URL` = your deployed site origin, if you want to restrict browser CORS.
+
+Do not put real secrets in GitHub or in `.env.example`. Set them in Vercel's Environment Variables screen. Redeploy after changing environment variables.
+
+### PostgreSQL setup and migrations
+
+Create a PostgreSQL database with a provider such as Neon or Supabase, then copy its connection string into Vercel as `DATABASE_URL`. Use the provider's SSL-enabled connection string.
+
+Run the schema migration once against that database:
+```bash
+npm install
+DATABASE_URL="your-postgres-connection-string" NODE_ENV=production npm run migrate
+```
+Run this command from a trusted local terminal, replacing the example connection string with your real value. Do not paste the connection string into chat or commit it to GitHub. Alternatively, execute `db/schema.sql` in your database provider's SQL editor. Re-run migrations when the schema changes.
+
 ## Current delivery
+
 - Responsive streaming catalogue and installable PWA shell.
 - WhatsApp access-key contact CTA: +263 78 837 7887.
 - Node.js/Express API with PostgreSQL migrations.
 - Hashed, individually expiring access keys with device limits and revocation.
 - Admin key-management API protected by an environment secret.
-- Render Blueprint for web service and managed PostgreSQL.
 
 ## Important
+
 This repository does not include movie files, TV channel feeds, sports broadcasts, or an Android APK binary. Add only content and streams you own or are licensed to distribute. Add a signed Android APK release URL in `PUBLIC_APK_URL` after building and signing the Android app. Android TV, Samsung Tizen and LG webOS clients are planned integrations; this web/PWA starter is not those native apps.
 
-## Local development
-1. Copy `.env.example` to `.env` and set strong secrets.
-2. Create a PostgreSQL database and set `DATABASE_URL`.
-3. Run `npm install`.
-4. Run `npm run migrate`.
-5. Run `npm run dev`.
-6. Open `http://localhost:3000`.
-
-## Render
-Create a Blueprint from `render.yaml`. Set `ADMIN_API_KEY`, `SESSION_SECRET`, and any licensed media/CDN configuration in Render environment settings. The Blueprint provisions PostgreSQL and injects `DATABASE_URL`.
-
 ## Admin API
+
 Send `Authorization: Bearer <ADMIN_API_KEY>` to:
 - `POST /api/admin/keys` — create a key (JSON: `label`, `expiresAt` ISO timestamp or `null`, `maxDevices`).
 - `GET /api/admin/keys` — list keys (codes are never returned).
@@ -34,7 +60,9 @@ Send `Authorization: Bearer <ADMIN_API_KEY>` to:
 The raw key is returned only once at creation. Store it securely and share it privately with the customer.
 
 ## WhatsApp
+
 The access-key contact button opens WhatsApp chat with +263788377887.
 
 ## Security notes
+
 Use HTTPS in production. Set secrets to long random values, restrict admin access, configure database backups, and use a production video CDN with signed playback URLs. This starter's device fingerprint is an application-level limit, not hardware DRM. Add platform DRM (Widevine/FairPlay/PlayReady) where required by content licensors.
