@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090a12">
+  <title>Your ICEBACK TV — Membership</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    body{min-height:100vh;background:#090a12;color:#f7f7fb}
+    .member-wrap{width:min(1100px,calc(100% - 40px));margin:70px auto}
+    .member-hero{padding:42px;border:1px solid #292b3a;border-radius:24px;background:linear-gradient(130deg,#171a2c,#10111b 65%,#1b1530)}
+    .member-hero h1{font-size:clamp(2.2rem,6vw,4rem);margin:14px 0}.member-hero h1 span{color:#a99bff}
+    .member-status{display:inline-flex;gap:9px;align-items:center;color:#9ce7bf;font-weight:700;font-size:.8rem;letter-spacing:.12em}
+    .member-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:28px 0}
+    .member-tile{padding:24px;border:1px solid #292b3a;border-radius:18px;background:#121421}
+    .member-tile h2{margin:0 0 8px;font-size:1.2rem}.member-tile p,.muted{color:#a8a9bb;line-height:1.6}
+    .member-note{padding:22px;border:1px solid #48405f;border-radius:16px;background:#171529;color:#d7d1ff;line-height:1.7}
+    .member-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+    .member-error{color:#ffb4b4}
+    @media(max-width:600px){.member-wrap{margin:28px auto}.member-hero{padding:25px}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">I</span><span>ICEBACK<span class="brand-light"> TV</span></span></a>
+    <div class="header-actions"><button class="btn btn-ghost" id="member-logout">Sign out</button></div>
+  </header>
+  <main class="member-wrap">
+    <section class="member-hero">
+      <div class="member-status">● MEMBERSHIP ACTIVE</div>
+      <h1>Welcome to your<br><span>ICEBACK TV.</span></h1>
+      <p class="muted" id="member-detail">Checking your membership…</p>
+      <div class="member-actions"><a class="btn btn-primary btn-large" href="/">Back to home</a><a class="btn btn-outline btn-large" href="https://wa.me/263788377887?text=Hello%20ICEBACK%20TV%2C%20I%20need%20membership%20support." target="_blank" rel="noopener">Get support ↗</a></div>
+    </section>
+    <section class="member-grid" aria-label="Entertainment categories">
+      <article class="member-tile"><h2>Movies</h2><p>Films will appear here when licensed catalogue partners are connected.</p></article>
+      <article class="member-tile"><h2>Series</h2><p>Browse series and episodes when the catalogue is ready.</p></article>
+      <article class="member-tile"><h2>Live TV</h2><p>Authorized live channels will appear here when available.</p></article>
+      <article class="member-tile"><h2>Sports</h2><p>Licensed sports streams and schedules will appear here when available.</p></article>
+    </section>
+    <div class="member-note" id="catalogue-note">Your access key is active on this device. The viewing catalogue is still being prepared; no movie or live stream is available yet. We’ll only add content that ICEBACK TV is authorized to distribute.</div>
+    <p class="member-error" id="member-error" role="status"></p>
+  </main>
+  <script src="/watch.js" defer></script>
+</body>
+</html>
