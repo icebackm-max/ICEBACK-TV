@@ -142,17 +142,25 @@ app.get('/api/catalogue', sessionOnly, async (req, res, next) => {
     const type = String(req.query.type || '').trim().toLowerCase();
     const values = [];
     let where = 'is_published = TRUE';
-    if (search) { values.push('%' + search.replace(/[\\%_]/g, '\\app.get('/api/catalogue', (_req, res) => res.json({
-  sections: [
-    { id: 'featured', title: 'Featured tonight', items: [] },
-    { id: 'movies', title: 'Movies', items: [] },
-    { id: 'series', title: 'Series', items: [] },
-    { id: 'live', title: 'Live television', items: [] },
-    { id: 'sports', title: 'Sports', items: [] }
-  ],
-  note: 'Add licensed catalogue entries and signed playback URLs through your authorized content provider.'
-}));') + '%'); where += ' AND (title ILIKE $1 OR COALESCE(description,\'\') ILIKE $1 OR COALESCE(category,\'\') ILIKE $1)'; }
-    if (['movie','series','episode','live'].includes(type)) { values.push(type); where += ' AND content_type = 
+    if (search) {
+      values.push('%' + search + '%');
+      where += ' AND (title ILIKE $1 OR COALESCE(description, \'\') ILIKE $1 OR COALESCE(category, \'\') ILIKE $1)';
+    }
+    if (['movie','series','episode','live'].includes(type)) {
+      values.push(type);
+      where += ' AND content_type = $' + values.length;
+    }
+    const result = await pool.query('SELECT id,title,description,content_type,category,release_year,duration_seconds,poster_url FROM content_catalogue WHERE ' + where + ' ORDER BY created_at DESC LIMIT 250', values);
+    res.json({ items: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/catalogue/:id/play', sessionOnly, async (req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id,title,playback_url FROM content_catalogue WHERE id=$1 AND is_published=TRUE', [req.params.id]);
+    if (!result.rowCount || !result.rows[0].playback_url) return res.status(404).json({ error: 'This title is not available for playback yet.' });
+    res.json({ id: result.rows[0].id, title: result.rows[0].title, playbackUrl: result.rows[0].playback_url });
+  } catch (e) { next(e); }
+});
 app.get('/api/playback/entitlement', sessionOnly, (req, res) => res.json({ allowed: true, expiresAt: req.entitlement.expires_at }));
 
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));
