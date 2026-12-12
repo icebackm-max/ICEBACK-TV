@@ -86,10 +86,23 @@ app.get('/api/payments/options', async (_req, res, next) => {
     ]);
     const config = settings.rows[0] || {};
     res.json({ packages: packages.rows, methods: {
-      ecocash: { enabled: Boolean(config.ecocash_number), number: config.ecocash_number, accountName: config.ecocash_account_name },
-      onemoney: { enabled: Boolean(config.onemoney_number), number: config.onemoney_number, accountName: config.onemoney_account_name }
+      ecocash: { enabled: Boolean(config.ecocash_number) },
+      onemoney: { enabled: Boolean(config.onemoney_number) }
     }});
   } catch (error) { next(error); }
+});
+app.get('/api/payments/instructions/:method', async (req,res,next) => {
+  try {
+    const method=String(req.params.method||'').toLowerCase();
+    if(!['ecocash','onemoney'].includes(method)) return res.status(400).json({error:'Choose EcoCash or OneMoney.'});
+    const result=await pool.query('SELECT ecocash_number,ecocash_account_name,onemoney_number,onemoney_account_name FROM payment_settings WHERE id=1');
+    const row=result.rows[0]||{};
+    const number=method==='ecocash'?row.ecocash_number:row.onemoney_number;
+    const accountName=method==='ecocash'?row.ecocash_account_name:row.onemoney_account_name;
+    if(!number) return res.status(404).json({error:'This payment method is not configured yet.'});
+    res.set('Cache-Control','no-store');
+    res.json({method,number,accountName});
+  } catch(error){next(error);}
 });
 app.post('/api/payments/orders', async (req, res, next) => {
   try {
