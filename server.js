@@ -238,6 +238,88 @@ app.get('/api/discovery/channel/:channelId', discoveryLimiter, async (req, res) 
   } catch (_) { res.status(502).json({ error: 'Channel content request timed out. Please try again.' }); }
 });
 
+
+// TVmaze public catalogue proxy. No API key or account is required.
+// Cache responses to respect TVmaze's public rate limits.
+const tvmazeLimiter = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false });
+const tvmazeCache = new Map();
+async function tvmazeFetch(cacheKey, endpoint) {
+  const cached = tvmazeCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  const response = await fetch('https://api.tvmaze.com' + endpoint, {
+    headers: { Accept: 'application/json', 'User-Agent': 'ICEBACK-TV/2.1 (TV guide; https://iceback-tv.onrender.com)' },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('TVmaze returned HTTP ' + response.status);
+  const data = await response.json();
+  tvmazeCache.set(cacheKey, { data, expiresAt: Date.now() + 10 * 60 * 1000 });
+  if (tvmazeCache.size > 300) {
+    for (const [key, value] of tvmazeCache) if (value.expiresAt <= Date.now()) tvmazeCache.delete(key);
+  }
+  return data;
+}
+app.get('/api/tvmaze/search', tvmazeLimiter, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  if (q.length < 2) return res.status(400).json({ error: 'Enter at least two characters to search TV shows.' });
+  try {
+    const data = await tvmazeFetch('search:' + q.toLowerCase(), '/search/shows?q=' + encodeURIComponent(q));
+    const results = (data || []).slice(0, 18).map(entry => {
+      const show = entry.show || {};
+      return {
+        id: show.id,
+        name: show.name || 'Untitled show',
+        type: show.type || '',
+        language: show.language || '',
+        genres: show.genres || [],
+        status: show.status || '',
+        premiered: show.premiered || '',
+        ended: show.ended || '',
+        summary: show.summary || '',
+        image: show.image?.medium || show.image?.original || '',
+        url: show.url || ('https://www.tvmaze.com/shows/' + show.id)
+      };
+    });
+    res.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+    res.json({ provider: 'TVmaze', results });
+  } catch (error) {
+    console.error('TVmaze search failed:', error.message);
+    res.status(502).json({ error: 'TV show search is temporarily unavailable. Please try again.' });
+  }
+});
+app.get('/api/tvmaze/shows/:id', tvmazeLimiter, async (req, res) => {
+  const id = String(req.params.id || '');
+  if (!/^\d{1,10}$/.test(id)) return res.status(400).json({ error: 'Invalid TVmaze show ID.' });
+  try {
+    const show = await tvmazeFetch('show:' + id, '/shows/' + id + '?embed=episodes');
+    if (!show) return res.status(404).json({ error: 'TV show not found.' });
+    const episodes = (show._embedded?.episodes || []).map(ep => ({
+      id: ep.id, name: ep.name || 'Untitled episode',
+      season: ep.season, number: ep.number,
+      airdate: ep.airdate || '', airtime: ep.airtime || '',
+      runtime: ep.runtime || null, summary: ep.summary || '',
+      image: ep.image?.medium || ''
+    }));
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.json({
+      provider: 'TVmaze',
+      show: {
+        id: show.id, name: show.name, type: show.type, language: show.language,
+        genres: show.genres || [], status: show.status, premiered: show.premiered,
+        ended: show.ended, officialSite: show.officialSite || '',
+        summary: show.summary || '', image: show.image?.original || show.image?.medium || '',
+        url: show.url || ('https://www.tvmaze.com/shows/' + show.id),
+        network: show.network?.name || show.webChannel?.name || '',
+        schedule: show.schedule || {}
+      },
+      episodes
+    });
+  } catch (error) {
+    console.error('TVmaze show lookup failed:', error.message);
+    res.status(502).json({ error: 'TV show details are temporarily unavailable. Please try again.' });
+  }
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
 app.get('/api/config', (_req, res) => res.json({ apkUrl: process.env.PUBLIC_APK_URL || null, whatsappNumber: process.env.WHATSAPP_NUMBER || '263788377887' }));
 
