@@ -148,6 +148,8 @@ const discoveryLimiter = rateLimit({ windowMs: 60_000, limit: 25, standardHeader
 app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 100);
   const type = String(req.query.type || 'all').toLowerCase();
+  const regionCode = String(req.query.regionCode || '').toUpperCase();
+  if (regionCode && !/^[A-Z]{2}$/.test(regionCode)) return res.status(400).json({ error: 'Use a two-letter country code for region search.' });
   if (q.length < 2) return res.status(400).json({ error: 'Enter at least two characters to search.' });
   if (!['all', 'video', 'music'].includes(type)) return res.status(400).json({ error: 'Choose all, video or music.' });
 
@@ -157,7 +159,8 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   const jobs = [];
   if (type !== 'music' && process.env.YOUTUBE_API_KEY) {
     jobs.push((async () => {
-      const params = new URLSearchParams({ part: 'snippet', q, type: 'video,channel,playlist', maxResults: '12', safeSearch: 'moderate', key: process.env.YOUTUBE_API_KEY });
+      const params = new URLSearchParams({ part: 'snippet', q, type: 'video,channel,playlist', maxResults: '12', safeSearch: 'moderate', order: 'relevance', key: process.env.YOUTUBE_API_KEY });
+      if (regionCode) params.set('regionCode', regionCode);
       const response = await fetch('https://www.googleapis.com/youtube/v3/search?' + params, { signal: AbortSignal.timeout(12000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message || 'YouTube search is temporarily unavailable.');
@@ -201,7 +204,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   await Promise.all(jobs);
   results.sort((a, b) => (a.provider === 'YouTube' ? 0 : 1) - (b.provider === 'YouTube' ? 0 : 1));
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-  res.json({ query: q, results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
+  res.json({ query: q, regionCode: regionCode || 'WORLDWIDE', results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
