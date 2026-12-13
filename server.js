@@ -30,6 +30,7 @@ app.use(helmet({ contentSecurityPolicy: {
     fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
     imgSrc: ["'self'", 'data:', 'https:'],
     mediaSrc: ["'self'", 'https:'],
+    frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://open.spotify.com'],
     connectSrc: ["'self'", 'https://archive.org', 'https://*.archive.org', 'https://ep-morning-dew-bjhw24ov.neonauth.c-3.eu-west-2.aws.neon.tech'],
     frameAncestors: ["'none'"]
   }
@@ -99,6 +100,68 @@ app.post('/api/assistant', assistantLimiter, async (req,res) => {
     res.status(502).json({error:'AI help could not respond just now. Please try again.'});
   }
 });
+
+let spotifyTokenCache = { token: null, expiresAt: 0 };
+const discoveryLimiter = rateLimit({ windowMs: 60_000, limit: 25, standardHeaders: 'draft-7', legacyHeaders: false });
+app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const type = String(req.query.type || 'all').toLowerCase();
+  if (q.length < 2) return res.status(400).json({ error: 'Enter at least two characters to search.' });
+  if (!['all', 'video', 'music'].includes(type)) return res.status(400).json({ error: 'Choose all, video or music.' });
+
+  const results = [];
+  const providers = { youtube: { configured: Boolean(process.env.YOUTUBE_API_KEY), error: null }, spotify: { configured: Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET), error: null } };
+
+  const jobs = [];
+  if (type !== 'music' && process.env.YOUTUBE_API_KEY) {
+    jobs.push((async () => {
+      const params = new URLSearchParams({ part: 'snippet', q, type: 'video,channel,playlist', maxResults: '12', safeSearch: 'moderate', key: process.env.YOUTUBE_API_KEY });
+      const response = await fetch('https://www.googleapis.com/youtube/v3/search?' + params, { signal: AbortSignal.timeout(12000) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error?.message || 'YouTube search is temporarily unavailable.');
+      for (const item of data.items || []) {
+        const kind = item.id?.kind?.replace('youtube#', '') || 'video';
+        const id = item.id?.videoId || item.id?.channelId || item.id?.playlistId;
+        if (!id) continue;
+        results.push({ provider: 'YouTube', kind, id, title: item.snippet?.title || 'Untitled', creator: item.snippet?.channelTitle || '', description: item.snippet?.description || '', image: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || '', url: kind === 'video' ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) : kind === 'channel' ? 'https://www.youtube.com/channel/' + encodeURIComponent(id) : 'https://www.youtube.com/playlist?list=' + encodeURIComponent(id), embedUrl: kind === 'video' ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) : null });
+      }
+    })().catch(error => { providers.youtube.error = error.message; }));
+  }
+  if (type !== 'video' && process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) {
+    jobs.push((async () => {
+      if (!spotifyTokenCache.token || Date.now() >= spotifyTokenCache.expiresAt) {
+        const credentials = Buffer.from(process.env.SPOTIFY_CLIENT_ID + ':' + process.env.SPOTIFY_CLIENT_SECRET).toString('base64');
+        const tokenResponse = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST', headers: { Authorization: 'Basic ' + credentials, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ grant_type: 'client_credentials' }), signal: AbortSignal.timeout(12000)
+        });
+        const tokenData = await tokenResponse.json().catch(() => ({}));
+        if (!tokenResponse.ok || !tokenData.access_token) throw new Error('Spotify authentication failed. Check the Spotify API credentials.');
+        spotifyTokenCache = { token: tokenData.access_token, expiresAt: Date.now() + Math.max(60, Number(tokenData.expires_in || 3600) - 60) * 1000 };
+      }
+      const params = new URLSearchParams({ q, type: 'track,artist,album,playlist', limit: '8' });
+      const response = await fetch('https://api.spotify.com/v1/search?' + params, { headers: { Authorization: 'Bearer ' + spotifyTokenCache.token }, signal: AbortSignal.timeout(12000) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error?.message || 'Spotify search is temporarily unavailable.');
+      const collections = [
+        ['tracks', 'track'], ['artists', 'artist'], ['albums', 'album'], ['playlists', 'playlist']
+      ];
+      for (const [collection, kind] of collections) {
+        for (const item of data[collection]?.items || []) {
+          if (!item.id) continue;
+          const creator = kind === 'track' || kind === 'album' ? (item.artists || []).map(a => a.name).join(', ') : (item.owner?.display_name || item.name || '');
+          const spotifyUrl = item.external_urls?.spotify || 'https://open.spotify.com/' + kind + '/' + item.id;
+          results.push({ provider: 'Spotify', kind, id: item.id, title: item.name || 'Untitled', creator, description: item.album?.name || '', image: item.album?.images?.[0]?.url || item.images?.[0]?.url || '', url: spotifyUrl, embedUrl: ['track','album','playlist'].includes(kind) ? 'https://open.spotify.com/embed/' + kind + '/' + encodeURIComponent(item.id) : null });
+        }
+      }
+    })().catch(error => { providers.spotify.error = error.message; }));
+  }
+  await Promise.all(jobs);
+  results.sort((a, b) => (a.provider === 'YouTube' ? 0 : 1) - (b.provider === 'YouTube' ? 0 : 1));
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  res.json({ query: q, results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
 app.get('/api/config', (_req, res) => res.json({ apkUrl: process.env.PUBLIC_APK_URL || null, whatsappNumber: process.env.WHATSAPP_NUMBER || '263788377887' }));
 
