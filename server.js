@@ -241,7 +241,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
             provider: 'Apple iTunes', kind: 'track', id: String(item.trackId),
             title: item.trackName || 'Untitled track', creator: item.artistName || '',
             description: item.collectionName || '', releaseDate: item.releaseDate || '',
-            image: (item.artworkUrl100 || item.artworkUrl60 || '').replace(/\\d+x\\d+bb\\./, '600x600bb.'),
+            image: (item.artworkUrl100 || item.artworkUrl60 || '').replace(/\d+x\d+bb\./, '600x600bb.'),
             url: item.trackViewUrl || item.collectionViewUrl || 'https://music.apple.com/',
             embedUrl: null, previewUrl: item.previewUrl || null,
             durationMs: item.trackTimeMillis || null
