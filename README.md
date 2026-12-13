@@ -147,3 +147,16 @@ ICEBACK TV launches free: no paid access keys, VIP plans, payment submissions or
 ## Watchmode streaming availability
 
 Set `WATCHMODE_API_KEY` in Render only. The backend proxies Watchmode title search and per-title streaming sources; the API key is never sent to the browser. The Cinema page displays provider links and visible attribution to [Watchmode](https://www.watchmode.com/). The free Developer plan allows 2,500 credits/month, up to three selected countries, and non-commercial use with attribution. Watchmode data is cached for less than 30 days and must be refreshed or deleted within 30 days. Watchmode provides availability metadata and provider links, not movie playback or downloads. Before monetising ICEBACK TV, disable this integration until the Watchmode plan/permission allows commercial use.
+
+
+## YouTube video search and playback troubleshooting
+
+- YouTube search requires a Google Cloud API key with **YouTube Data API v3** enabled. Add it to Render as `YOUTUBE_API_KEY`; do not put it in frontend code or GitHub.
+- The key is used only by the ICEBACK server. Do not apply browser HTTP-referrer restrictions to a backend key; restrict it to YouTube Data API v3 and use suitable server-side restrictions if supported.
+- Search results display thumbnails and creator information. Selecting a YouTube video opens the official privacy-enhanced YouTube embedded player inside ICEBACK. The **Watch on YouTube** link remains available when the uploader blocks embedding or the video is region-restricted.
+- YouTube downloads are not provided. Download only media that the owner or licence explicitly permits you to download; YouTube's own offline features may be available depending on account and country.
+- If the API key is missing, invalid, blocked by restrictions, or over quota, ICEBACK shows setup guidance and a direct YouTube search link instead of silently returning an empty result.
+
+### Free launch setting on Render
+
+Set `FREE_LAUNCH_MODE` to the literal value `true` on the **ICEBACK-TV** web service. The server defaults to free-launch mode unless the value is explicitly set to `false`. Save changes and allow Render to redeploy. With free launch enabled, no payments, subscriptions or new VIP/access keys are accepted, and playback routes do not require a paid access key. This flag does not configure YouTube or Watchmode; those use their own API keys.
