@@ -143,6 +143,18 @@ app.get('/api/discovery/movies', movieDiscoveryLimiter, async (req, res) => {
   }
 });
 
+const freeMusicCache = new Map();
+let musicBrainzNextRequestAt = 0;
+let musicBrainzQueue = Promise.resolve();
+async function waitForMusicBrainzSlot() {
+  const run = musicBrainzQueue.then(async () => {
+    const delay = Math.max(0, musicBrainzNextRequestAt - Date.now());
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    musicBrainzNextRequestAt = Date.now() + 1100;
+  });
+  musicBrainzQueue = run.catch(() => {});
+  return run;
+}
 let spotifyTokenCache = { token: null, expiresAt: 0 };
 const discoveryLimiter = rateLimit({ windowMs: 60_000, limit: 25, standardHeaders: 'draft-7', legacyHeaders: false });
 app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
@@ -154,7 +166,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   if (!['all', 'video', 'music'].includes(type)) return res.status(400).json({ error: 'Choose all, video or music.' });
 
   const results = [];
-  const providers = { youtube: { configured: Boolean(process.env.YOUTUBE_API_KEY), error: null }, spotify: { configured: Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET), error: null } };
+  const providers = { youtube: { configured: Boolean(process.env.YOUTUBE_API_KEY), error: null }, spotify: { configured: Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET), error: null }, musicbrainz: { configured: true, error: null }, itunes: { configured: true, error: null } };
 
   const jobs = [];
   if (type !== 'music' && process.env.YOUTUBE_API_KEY) {
@@ -172,6 +184,66 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
       }
     })().catch(error => { providers.youtube.error = error.message; }));
   }
+  if (type !== 'video') {
+    jobs.push((async () => {
+      try {
+        const cached = freeMusicCache.get('musicbrainz:' + q.toLowerCase());
+        let data = cached && cached.expiresAt > Date.now() ? cached.data : null;
+        if (!data) {
+          await waitForMusicBrainzSlot();
+          const params = new URLSearchParams({ query: q, fmt: 'json', limit: '8' });
+          const response = await fetch('https://musicbrainz.org/ws/2/release-group/?' + params, {
+            headers: { Accept: 'application/json', 'User-Agent': 'ICEBACK-TV/2.1 (https://iceback-tv.onrender.com; contact: icebackmaster@gmail.com)' },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!response.ok) throw new Error('MusicBrainz returned HTTP ' + response.status);
+          data = await response.json();
+          freeMusicCache.set('musicbrainz:' + q.toLowerCase(), { data, expiresAt: Date.now() + 15 * 60 * 1000 });
+        }
+        for (const item of data['release-groups'] || []) {
+          if (!item.id) continue;
+          const artist = (item['artist-credit'] || []).map(part => typeof part === 'string' ? part : (part.name || part.artist?.name || '')).join('');
+          const title = item.title || 'Untitled release';
+          const releaseDate = item['first-release-date'] || '';
+          const image = 'https://coverartarchive.org/release-group/' + encodeURIComponent(item.id) + '/front-250';
+          results.push({
+            provider: 'MusicBrainz', kind: 'album', id: item.id, title, creator: artist,
+            releaseDate, description: 'Music release metadata from MusicBrainz.',
+            image, url: 'https://musicbrainz.org/release-group/' + encodeURIComponent(item.id), embedUrl: null
+          });
+        }
+      } catch (error) { providers.musicbrainz.error = 'MusicBrainz catalogue is temporarily unavailable.'; }
+    })());
+    jobs.push((async () => {
+      try {
+        const cacheKey = 'itunes:' + q.toLowerCase() + ':' + (regionCode || 'US');
+        const cached = freeMusicCache.get(cacheKey);
+        let data = cached && cached.expiresAt > Date.now() ? cached.data : null;
+        if (!data) {
+          const params = new URLSearchParams({ term: q, media: 'music', entity: 'song', limit: '12', country: regionCode || 'US' });
+          const response = await fetch('https://itunes.apple.com/search?' + params, {
+            headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000)
+          });
+          if (!response.ok) throw new Error('iTunes Search returned HTTP ' + response.status);
+          data = await response.json();
+          freeMusicCache.set(cacheKey, { data, expiresAt: Date.now() + 10 * 60 * 1000 });
+        }
+        for (const item of data.results || []) {
+          if (!item.trackId) continue;
+          results.push({
+            provider: 'Apple iTunes', kind: 'track', id: String(item.trackId),
+            title: item.trackName || 'Untitled track', creator: item.artistName || '',
+            description: item.collectionName || '', releaseDate: item.releaseDate || '',
+            image: (item.artworkUrl100 || item.artworkUrl60 || '').replace(/\\d+x\\d+bb\\./, '600x600bb.'),
+            url: item.trackViewUrl || item.collectionViewUrl || 'https://music.apple.com/',
+            embedUrl: null, previewUrl: item.previewUrl || null,
+            durationMs: item.trackTimeMillis || null
+          });
+        }
+      } catch (error) { providers.itunes.error = 'Apple music catalogue is temporarily unavailable.'; }
+    })());
+  }
+
   if (type !== 'video' && process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) {
     jobs.push((async () => {
       if (!spotifyTokenCache.token || Date.now() >= spotifyTokenCache.expiresAt) {
@@ -204,7 +276,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   await Promise.all(jobs);
   results.sort((a, b) => (a.provider === 'YouTube' ? 0 : 1) - (b.provider === 'YouTube' ? 0 : 1));
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-  res.json({ query: q, regionCode: regionCode || 'WORLDWIDE', results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
+  res.json({ query: q, regionCode: regionCode || 'WORLDWIDE', results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Free music discovery uses MusicBrainz and Apple iTunes automatically. Add YOUTUBE_API_KEY or optional Spotify credentials only for those extra providers.' });
 });
 
 const channelDiscoveryCache = new Map();
@@ -236,6 +308,88 @@ app.get('/api/discovery/channel/:channelId', discoveryLimiter, async (req, res) 
     channelDiscoveryCache.set(channelId, { data, expiresAt: Date.now() + 180000 });
     res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');res.json(data);
   } catch (_) { res.status(502).json({ error: 'Channel content request timed out. Please try again.' }); }
+});
+
+
+// TVmaze public catalogue proxy. No API key or account is required.
+// Cache responses to respect TVmaze's public rate limits.
+const tvmazeLimiter = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false });
+const tvmazeCache = new Map();
+async function tvmazeFetch(cacheKey, endpoint) {
+  const cached = tvmazeCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  const response = await fetch('https://api.tvmaze.com' + endpoint, {
+    headers: { Accept: 'application/json', 'User-Agent': 'ICEBACK-TV/2.1 (TV guide; https://iceback-tv.onrender.com)' },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('TVmaze returned HTTP ' + response.status);
+  const data = await response.json();
+  tvmazeCache.set(cacheKey, { data, expiresAt: Date.now() + 10 * 60 * 1000 });
+  if (tvmazeCache.size > 300) {
+    for (const [key, value] of tvmazeCache) if (value.expiresAt <= Date.now()) tvmazeCache.delete(key);
+  }
+  return data;
+}
+app.get('/api/tvmaze/search', tvmazeLimiter, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  if (q.length < 2) return res.status(400).json({ error: 'Enter at least two characters to search TV shows.' });
+  try {
+    const data = await tvmazeFetch('search:' + q.toLowerCase(), '/search/shows?q=' + encodeURIComponent(q));
+    const results = (data || []).slice(0, 18).map(entry => {
+      const show = entry.show || {};
+      return {
+        id: show.id,
+        name: show.name || 'Untitled show',
+        type: show.type || '',
+        language: show.language || '',
+        genres: show.genres || [],
+        status: show.status || '',
+        premiered: show.premiered || '',
+        ended: show.ended || '',
+        summary: show.summary || '',
+        image: show.image?.medium || show.image?.original || '',
+        url: show.url || ('https://www.tvmaze.com/shows/' + show.id)
+      };
+    });
+    res.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+    res.json({ provider: 'TVmaze', results });
+  } catch (error) {
+    console.error('TVmaze search failed:', error.message);
+    res.status(502).json({ error: 'TV show search is temporarily unavailable. Please try again.' });
+  }
+});
+app.get('/api/tvmaze/shows/:id', tvmazeLimiter, async (req, res) => {
+  const id = String(req.params.id || '');
+  if (!/^\d{1,10}$/.test(id)) return res.status(400).json({ error: 'Invalid TVmaze show ID.' });
+  try {
+    const show = await tvmazeFetch('show:' + id, '/shows/' + id + '?embed=episodes');
+    if (!show) return res.status(404).json({ error: 'TV show not found.' });
+    const episodes = (show._embedded?.episodes || []).map(ep => ({
+      id: ep.id, name: ep.name || 'Untitled episode',
+      season: ep.season, number: ep.number,
+      airdate: ep.airdate || '', airtime: ep.airtime || '',
+      runtime: ep.runtime || null, summary: ep.summary || '',
+      image: ep.image?.medium || ''
+    }));
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.json({
+      provider: 'TVmaze',
+      show: {
+        id: show.id, name: show.name, type: show.type, language: show.language,
+        genres: show.genres || [], status: show.status, premiered: show.premiered,
+        ended: show.ended, officialSite: show.officialSite || '',
+        summary: show.summary || '', image: show.image?.original || show.image?.medium || '',
+        url: show.url || ('https://www.tvmaze.com/shows/' + show.id),
+        network: show.network?.name || show.webChannel?.name || '',
+        schedule: show.schedule || {}
+      },
+      episodes
+    });
+  } catch (error) {
+    console.error('TVmaze show lookup failed:', error.message);
+    res.status(502).json({ error: 'TV show details are temporarily unavailable. Please try again.' });
+  }
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
