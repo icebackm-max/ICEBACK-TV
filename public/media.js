@@ -20,16 +20,16 @@ function empty(msg,detail){$('#results').innerHTML='<div class="empty-state"><sp
 function card(item){const img=item.image?'<img loading="lazy" src="'+esc(item.image)+'" alt="">':'<span>'+(item.type==='audio'?'♫':'▶')+'</span>';return '<article class="media-card"><div class="media-art">'+img+'</div><div class="media-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.creator||'Open media collection')+'</p><div class="media-meta"><span>'+esc(item.year||item.type)+'</span><span>'+esc(item.licenseLabel||'Check licence')+'</span></div><div class="media-card-actions"><button class="primary-btn" data-open="'+esc(item.identifier)+'">Open / ↓</button><button class="outline-btn" data-save="'+esc(item.identifier)+'">♡ Save</button></div></div></article>'}
 
 function discoveryCard(item,index){
-  const image=item.image?'<img loading="lazy" src="'+esc(item.image)+'" alt="">':'<span>'+(item.provider==='Spotify'?'♫':'▶')+'</span>';
+  const image=item.image?'<img loading="lazy" src="'+esc(item.image)+'" alt="">':'<span>'+(item.kind==='track'||item.kind==='album'?'♫':'▶')+'</span>';
   const date=item.releaseDate?'Released '+item.releaseDate:item.publishedAt?'Published '+new Date(item.publishedAt).toLocaleString():'';
-  return '<article class="media-card discovery-card"><div class="media-art">'+image+'<span class="provider-tag '+(item.provider==='Spotify'?'spotify-tag':'youtube-tag')+'">'+esc(item.provider)+'</span></div><div class="media-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.creator||item.kind)+'</p><div class="media-meta"><span>'+esc(item.kind)+'</span><span>'+esc(item.provider)+'</span></div>'+(date?'<p class="media-date">'+esc(date)+'</p>':'')+'<div class="media-card-actions"><button class="primary-btn" data-discovery-open="'+index+'">'+(item.embedUrl?'Play / Preview':'Details / Source')+'</button><a class="outline-btn" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></div></div></article>';
+  return '<article class="media-card discovery-card"><div class="media-art">'+image+'<span class="provider-tag '+(item.provider==='Spotify'?'spotify-tag':item.provider==='MusicBrainz'?'musicbrainz-tag':item.provider==='Apple iTunes'?'itunes-tag':'youtube-tag')+'">'+esc(item.provider)+'</span></div><div class="media-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.creator||item.kind)+'</p><div class="media-meta"><span>'+esc(item.kind)+'</span><span>'+esc(item.provider)+'</span></div>'+(date?'<p class="media-date">'+esc(date)+'</p>':'')+'<div class="media-card-actions"><button class="primary-btn" data-discovery-open="'+index+'">'+(item.embedUrl?'Play / Preview':'Details / Source')+'</button><a class="outline-btn" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></div></div></article>';
 }
 async function search(q,type){
   if(!q.trim())return;
   const selected=type==='audio'?'music':type==='movies'?'video':type;
-  $('#result-eyebrow').textContent='SEARCHING VIDEO & MUSIC';
+  $('#result-eyebrow').textContent='SEARCHING MUSIC, VIDEO & OPEN MEDIA';
   $('#section-title').textContent='Results for “'+q+'”';
-  $('#result-count').textContent='Searching YouTube, Spotify and open media…';
+  $('#result-count').textContent='Searching YouTube, free music catalogues and open media…';
   $('#provider-status').hidden=true;
   empty('Searching everywhere…','Looking for videos, songs, artists, channels and playlists.');
   try{
@@ -61,6 +61,8 @@ async function search(q,type){
     const providerMessage=data.message||[
       data.providers?.youtube?.error?'YouTube: '+data.providers.youtube.error:'',
       data.providers?.spotify?.error?'Spotify: '+data.providers.spotify.error:'',
+      data.providers?.musicbrainz?.error?'MusicBrainz: '+data.providers.musicbrainz.error:'',
+      data.providers?.itunes?.error?'Apple iTunes: '+data.providers.itunes.error:'',
       movieProviderMessage
     ].filter(Boolean).join(' · ');
     if(providerMessage){$('#provider-status').textContent=providerMessage;$('#provider-status').hidden=false;}
@@ -108,7 +110,7 @@ async function openDiscovery(index){
   $('#download-button').textContent='Download unavailable';
   $('#source-link').href=item.url;
   $('#source-link').textContent='Open original '+item.provider+' source ↗';
-  $('#player-wrap').innerHTML=item.embedUrl?'<iframe class="discovery-embed" src="'+esc(item.embedUrl)+'" title="'+esc(item.title)+'" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>':'<div class="empty-state"><b>Open this '+esc(item.kind)+'</b><p>This result is hosted by '+esc(item.provider)+'.</p><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Continue to '+esc(item.provider)+' ↗</a></div>';
+  $('#player-wrap').innerHTML=item.previewUrl?'<div class="music-preview"><p>Short preview supplied by Apple iTunes, when available.</p><audio controls preload="none" src="'+esc(item.previewUrl)+'"></audio></div><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Open full track on Apple Music ↗</a>':item.embedUrl?'<iframe class="discovery-embed" src="'+esc(item.embedUrl)+'" title="'+esc(item.title)+'" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>':'<div class="empty-state"><b>Open this '+esc(item.kind)+'</b><p>This result is catalogue information from '+esc(item.provider)+'. ICEBACK does not host or download copyrighted music from this source.</p><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Continue to '+esc(item.provider)+' ↗</a></div>';
   $('#media-dialog').showModal();
 }
 
