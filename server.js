@@ -25,12 +25,12 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: {
   directives: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'", 'https://cdn.jsdelivr.net'],
+    scriptSrc: ["'self'", 'https://cdn.jsdelivr.net', 'https://esm.sh'],
     styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
     imgSrc: ["'self'", 'data:', 'https:'],
     mediaSrc: ["'self'", 'https:'],
-    connectSrc: ["'self'", 'https:'],
+    connectSrc: ["'self'", 'https://archive.org', 'https://*.archive.org', 'https://ep-morning-dew-bjhw24ov.neonauth.c-3.eu-west-2.aws.neon.tech'],
     frameAncestors: ["'none'"]
   }
 } }));

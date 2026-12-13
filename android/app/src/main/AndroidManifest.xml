@@ -5,7 +5,7 @@
     <application
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
-        android:label="ICEBACK TV"
+        android:label="ICEBACK MEDIA"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity

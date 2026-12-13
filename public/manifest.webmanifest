@@ -1,10 +1,13 @@
 {
-  "name": "ICEBACK TV",
-  "short_name": "ICEBACK TV",
-  "description": "Your world. One screen.",
+  "id": "/",
+  "name": "ICEBACK MEDIA",
+  "short_name": "ICEBACK",
+  "description": "Discover free-to-use movies, videos and music with data saver mode.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#090a12",
-  "theme_color": "#090a12",
+  "background_color": "#090b12",
+  "theme_color": "#090b12",
+  "categories": ["entertainment", "music", "video"],
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }
