@@ -27,13 +27,15 @@ async function search(q,type){
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Search is temporarily unavailable.');
     state.discovery=data.results||[];
-    const archiveType=selected==='music'?'audio':'movies';
-    const archiveQuery=encodeURIComponent('('+q.trim().replace(/[():]/g,' ')+') AND mediatype:'+archiveType);
+    const archiveTypes=selected==='all'?['movies','audio']:[selected==='music'?'audio':'movies'];
     let archiveItems=[];
-    try{
-      const ar=await fetch('https://archive.org/advancedsearch.php?q='+archiveQuery+'&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=description&fl[]=licenseurl&fl[]=mediatype&rows=8&page=1&output=json&sort[]=downloads desc',{headers:{Accept:'application/json'}});
-      if(ar.ok){const ad=await ar.json();archiveItems=(ad.response?.docs||[]).map(x=>({identifier:x.identifier,title:x.title||x.identifier,creator:x.creator||'',year:x.year||'',description:typeof x.description==='string'?x.description:'',license:x.licenseurl||'',licenseLabel:openLicense(x.licenseurl)?'Open licence':'Licence check',type:x.mediatype==='audio'?'audio':'movies',image:'https://archive.org/services/img/'+encodeURIComponent(x.identifier)}));}
-    }catch(_){}
+    for(const archiveType of archiveTypes){
+      try{
+        const archiveQuery=encodeURIComponent('('+q.trim().replace(/[():]/g,' ')+') AND mediatype:'+archiveType);
+        const ar=await fetch('https://archive.org/advancedsearch.php?q='+archiveQuery+'&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=description&fl[]=licenseurl&fl[]=mediatype&rows=6&page=1&output=json&sort[]=downloads desc',{headers:{Accept:'application/json'}});
+        if(ar.ok){const ad=await ar.json();archiveItems.push(...(ad.response?.docs||[]).map(x=>({identifier:x.identifier,title:x.title||x.identifier,creator:x.creator||'',year:x.year||'',description:typeof x.description==='string'?x.description:'',license:x.licenseurl||'',licenseLabel:openLicense(x.licenseurl)?'Open licence':'Licence check',type:x.mediatype==='audio'?'audio':'movies',image:'https://archive.org/services/img/'+encodeURIComponent(x.identifier)})));}
+      }catch(_){}
+    }
     state.items=archiveItems;
     const providerMessage=data.message||[
       data.providers?.youtube?.error?'YouTube: '+data.providers.youtube.error:'',
