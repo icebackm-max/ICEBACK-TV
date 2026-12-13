@@ -35,3 +35,47 @@ async function watch(id){try{const r=await fetch('/api/sports/channels/'+encodeU
 async function showSchedule(id){schedule.textContent='Loading schedule…';try{const r=await fetch('/api/sports/channels/'+encodeURIComponent(id)+'/schedule');const data=await r.json();if(!r.ok)throw new Error(data.error||'Schedule unavailable.');const rows=data.programmes||[];schedule.innerHTML=rows.length?'<div class="sports-schedule">'+rows.map(p=>'<div class="sports-programme"><b>'+esc(p.title)+'</b><time>'+new Date(p.starts_at).toLocaleString()+'</time></div>').join('')+'</div>':'No programme schedule has been published for this channel yet.';}catch(e){schedule.textContent=e.message;}}
 grid.addEventListener('click',e=>{const w=e.target.closest('[data-watch]'),s=e.target.closest('[data-schedule]');if(w)watch(w.dataset.watch);if(s)showSchedule(s.dataset.schedule);});
 $('#sports-close').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{player.pause();if(hlsInstance){hlsInstance.destroy();hlsInstance=null;}player.removeAttribute('src');player.load();});checkFootballProvider();loadFixtures();loadChannels();setInterval(()=>{if(fixtureStatus==='live')loadFixtures();},60000);
+
+// Official free video feeds: verified publisher RSS plus the optional ScoreBat free archive feed.
+const videoGrid=$('#football-video-grid'),videoDialog=$('#sports-video-dialog'),videoFrame=$('#sports-video-frame');
+let videoCategory='all';
+function renderOfficialVideos(videos){
+ if(!videos.length){videoGrid.innerHTML='<div class="sports-empty">No videos are available in this category right now. Try another category or visit the official live destinations below.</div>';return;}
+ videoGrid.innerHTML=videos.map(v=>'<article class="video-card">'+(v.thumbnail?'<img class="video-thumb" loading="lazy" src="'+escAttr(v.thumbnail)+'" alt="">':'<div class="video-thumb"></div>')+'<div class="video-card-body"><h3>'+esc(v.title)+'</h3><p>'+esc(v.publisher||v.provider)+' · '+esc(v.category)+' · '+(v.publishedAt?new Date(v.publishedAt).toLocaleDateString():'Official source')+'</p><button type="button" data-play-official-video="'+escAttr(v.embedUrl)+'" data-video-title="'+escAttr(v.title)+'" data-video-provider="'+escAttr(v.provider)+'">Watch video</button> <a href="'+escAttr(v.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></div></article>').join('');
+}
+async function loadOfficialVideos(){
+ videoGrid.innerHTML='<div class="sports-empty">Loading official videos…</div>';
+ try{
+  const r=await fetch('/api/sports/videos?category='+encodeURIComponent(videoCategory),{headers:{Accept:'application/json'}});
+  const data=await r.json();if(!r.ok)throw new Error(data.error||'Official video feeds are unavailable.');
+  renderOfficialVideos(data.videos||[]);
+  $('#videos-updated').textContent='Updated '+new Date(data.updatedAt).toLocaleTimeString();
+  const sourceNames=(data.sources||[]).map(s=>s.provider+(s.configured===false?' (optional setup)':'')).join(' · ');
+  $('#video-source-note').textContent=(sourceNames||'Official publisher feeds')+(data.errors?.length?' · '+data.errors.join(' '):'')+' · '+(data.liveNote||'');
+ }catch(e){videoGrid.innerHTML='<div class="sports-empty">'+esc(e.message)+'</div>';}
+}
+document.querySelectorAll('[data-video-category]').forEach(button=>button.addEventListener('click',()=>{
+ videoCategory=button.dataset.videoCategory;
+ document.querySelectorAll('[data-video-category]').forEach(item=>item.classList.toggle('active',item===button));
+ loadOfficialVideos();
+}));
+videoGrid.addEventListener('click',event=>{
+ const button=event.target.closest('[data-play-official-video]');if(!button)return;
+ try{
+  const url=new URL(button.dataset.playOfficialVideo);
+  if(!['www.youtube-nocookie.com','www.scorebat.com'].includes(url.hostname))throw new Error('This video provider is not approved for embedded playback.');
+  $('#sports-video-title').textContent=button.dataset.videoTitle||'Match video';
+  $('#sports-video-provider').textContent='Provided by '+(button.dataset.videoProvider||'the original publisher')+'. Playback restrictions are controlled by the publisher.';
+  videoFrame.src=url.href;videoDialog.showModal();
+ }catch(error){$('#video-source-note').textContent=error.message;}
+});
+$('#sports-video-close').addEventListener('click',()=>videoDialog.close());
+videoDialog.addEventListener('close',()=>{videoFrame.src='about:blank';});
+async function loadLiveDestinations(){
+ const target=$('#football-live-destinations');
+ try{
+  const r=await fetch('/api/sports/live-destinations');const data=await r.json();if(!r.ok)throw new Error(data.error||'Live destinations unavailable.');
+  target.innerHTML=(data.destinations||[]).map(item=>'<article class="live-destination"><h3>'+esc(item.name)+'</h3><p>'+esc(item.description)+'</p><a href="'+escAttr(item.url)+'" target="_blank" rel="noopener noreferrer">Open official source ↗</a><p>'+esc(item.kind)+'</p></article>').join('');
+ }catch(error){target.innerHTML='<div class="sports-empty">'+esc(error.message)+'</div>';}
+}
+loadOfficialVideos();loadLiveDestinations();
