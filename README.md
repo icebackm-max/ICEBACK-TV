@@ -66,3 +66,8 @@ The access-key contact button opens WhatsApp chat with +263788377887.
 ## Security notes
 
 Use HTTPS in production. Set secrets to long random values, restrict admin access, configure database backups, and use a production video CDN with signed playback URLs. This starter's device fingerprint is an application-level limit, not hardware DRM. Add platform DRM (Widevine/FairPlay/PlayReady) where required by content licensors.
+
+
+## Zimbabwe TV Guide integration
+
+Set `TV_GUIDE_API_KEY` in the Render service environment (never commit the key or expose it to browser JavaScript). ICEBACK TV uses the TV Guide API server-side to display Zimbabwe channel names, logos and programme listings. These records are guide metadata only; they are not video streams and do not create playback rights. The provider's free key returns yesterday's schedule; current and upcoming listings require the provider's Live plan. Existing playable channels must still be added separately in Content Centre using authorised HTTPS stream URLs.
