@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "ICEBACK MEDIA",
+  "name": "ICEBACK TV — Media & Entertainment",
   "short_name": "ICEBACK",
-  "description": "Discover free-to-use movies, videos and music with data saver mode.",
+  "description": "Discover movies, series, TV guides, sports, videos and music with smart data saving.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#090b12",
-  "theme_color": "#090b12",
+  "background_color": "#080d12",
+  "theme_color": "#080d12",
   "categories": ["entertainment", "music", "video"],
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }
