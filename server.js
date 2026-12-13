@@ -187,6 +187,9 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
 
   const results = [];
   const providers = { youtube: { configured: Boolean(process.env.YOUTUBE_API_KEY), error: null }, spotify: { configured: Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET), error: null }, musicbrainz: { configured: true, error: null }, itunes: { configured: true, error: null } };
+  if (type !== 'music' && !process.env.YOUTUBE_API_KEY) {
+    providers.youtube.error = 'YouTube search is not configured. Add YOUTUBE_API_KEY to the ICEBACK-TV Render service, enable YouTube Data API v3 in Google Cloud, then redeploy.';
+  }
 
   const jobs = [];
   if (type !== 'music' && process.env.YOUTUBE_API_KEY) {
@@ -202,7 +205,13 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
         if (!id) continue;
         results.push({ provider: 'YouTube', kind, id, title: item.snippet?.title || 'Untitled', creator: item.snippet?.channelTitle || '', description: item.snippet?.description || '', publishedAt: item.snippet?.publishedAt || null, image: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || '', url: kind === 'video' ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) : kind === 'channel' ? 'https://www.youtube.com/channel/' + encodeURIComponent(id) : 'https://www.youtube.com/playlist?list=' + encodeURIComponent(id), embedUrl: kind === 'video' ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) : null });
       }
-    })().catch(error => { providers.youtube.error = error.message; }));
+    })().catch(error => {
+      const message = String(error.message || '');
+      if (/quotaExceeded|dailyLimitExceeded/i.test(message)) providers.youtube.error = 'YouTube API daily quota has been reached. Try again tomorrow or request a quota increase.';
+      else if (/keyInvalid|API key not valid|accessNotConfigured/i.test(message)) providers.youtube.error = 'YouTube API configuration error. Check YOUTUBE_API_KEY and enable YouTube Data API v3 in Google Cloud.';
+      else if (/ipRefererBlocked|referer/i.test(message)) providers.youtube.error = 'The YouTube API key restrictions are blocking Render. Use server-side key restrictions, not website HTTP-referrer restrictions.';
+      else providers.youtube.error = 'YouTube search is temporarily unavailable. Check the API key, API enablement and Google Cloud quota.';
+    }));
   }
   if (type !== 'video') {
     jobs.push((async () => {
