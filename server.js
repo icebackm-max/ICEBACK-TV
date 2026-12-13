@@ -207,6 +207,39 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   res.json({ query: q, regionCode: regionCode || 'WORLDWIDE', results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
 });
 
+const channelDiscoveryCache = new Map();
+app.get('/api/discovery/channel/:channelId', discoveryLimiter, async (req, res) => {
+  const channelId = String(req.params.channelId || '');
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(channelId)) return res.status(400).json({ error: 'Invalid YouTube channel ID.' });
+  if (!process.env.YOUTUBE_API_KEY) return res.status(503).json({ error: 'YouTube channel browsing needs YOUTUBE_API_KEY in Render.' });
+  const cached = channelDiscoveryCache.get(channelId);
+  if (cached && cached.expiresAt > Date.now()) return res.json({ ...cached.data, cached: true });
+  try {
+    const channelParams = new URLSearchParams({ part: 'contentDetails,snippet', id: channelId, key: process.env.YOUTUBE_API_KEY });
+    const channelResponse = await fetch('https://www.googleapis.com/youtube/v3/channels?' + channelParams, { signal: AbortSignal.timeout(10000) });
+    const channelData = await channelResponse.json().catch(() => ({}));
+    if (!channelResponse.ok) return res.status(502).json({ error: channelData.error?.message || 'Could not load this channel.' });
+    const channel = channelData.items?.[0];
+    if (!channel) return res.status(404).json({ error: 'YouTube channel not found.' });
+    const uploads = channel.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploads) return res.json({ channel: { id: channelId, title: channel.snippet?.title || 'Channel' }, results: [] });
+    const listParams = new URLSearchParams({ part: 'snippet,contentDetails', playlistId: uploads, maxResults: '12', key: process.env.YOUTUBE_API_KEY });
+    const listResponse = await fetch('https://www.googleapis.com/youtube/v3/playlistItems?' + listParams, { signal: AbortSignal.timeout(10000) });
+    const listData = await listResponse.json().catch(() => ({}));
+    if (!listResponse.ok) return res.status(502).json({ error: listData.error?.message || 'Could not load channel videos.' });
+    const results = (listData.items || []).map(entry => {
+      const videoId = entry.contentDetails?.videoId;
+      const snippet = entry.snippet || {};
+      if (!videoId) return null;
+      return { provider: 'YouTube', kind: 'video', id: videoId, title: snippet.title || 'Untitled', creator: channel.snippet?.title || '', description: snippet.description || '', publishedAt: snippet.publishedAt || null, image: snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url || '', url: 'https://www.youtube.com/watch?v=' + encodeURIComponent(videoId), embedUrl: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) };
+    }).filter(Boolean);
+    const data = { channel: { id: channelId, title: channel.snippet?.title || 'Channel', description: channel.snippet?.description || '', image: channel.snippet?.thumbnails?.medium?.url || '' }, results };
+    channelDiscoveryCache.set(channelId, { data, expiresAt: Date.now() + 3 * 60 * 1000 });
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    res.json(data);
+  } catch (_) { res.status(502).json({ error: 'Channel content request timed out. Please try again.' }); }
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
 app.get('/api/config', (_req, res) => res.json({ apkUrl: process.env.PUBLIC_APK_URL || null, whatsappNumber: process.env.WHATSAPP_NUMBER || '263788377887' }));
 
