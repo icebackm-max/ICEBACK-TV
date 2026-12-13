@@ -13,10 +13,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.net.Uri
+import android.webkit.CookieManager
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val appHost = Uri.parse(BuildConfig.WEB_APP_URL).host
+    private val authHost = "ep-morning-dew-bjhw24ov.neonauth.c-3.eu-west-2.aws.neon.tech"
+    private val oauthHosts = setOf("accounts.google.com", "google.com", "github.com", "githubusercontent.com", "googleusercontent.com")
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,6 +36,8 @@ class MainActivity : Activity() {
         }
 
         webView = WebView(this).apply {
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             isFocusable = true
             isFocusableInTouchMode = true
             settings.javaScriptEnabled = true
@@ -45,7 +50,7 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
-                    if (uri.scheme == "https" && uri.host == appHost) return false
+                    if (uri.scheme == "https" && (uri.host == appHost || uri.host == authHost || oauthHosts.contains(uri.host))) return false
                     if (uri.scheme == "https" && (uri.host == "wa.me" || uri.host == "api.whatsapp.com")) {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
                         return true
