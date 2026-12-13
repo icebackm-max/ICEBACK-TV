@@ -33,7 +33,7 @@ async function search(q,type){
     if(selected!=='music'){
       try{
         const ar=await fetch('https://archive.org/advancedsearch.php?q='+archiveQuery+'&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=description&fl[]=licenseurl&fl[]=mediatype&rows=8&page=1&output=json&sort[]=downloads desc',{headers:{Accept:'application/json'}});
-        if(ar.ok){const ad=await ar.json();archiveItems=(ad.response?.docs||[]).map(x=>({identifier:x.identifier,title:x.title||x.identifier,creator:x.creator||'',year:x.year||'',description:typeof x.description==='string'?x.description:'',license:x.licenseurl||'',licenseLabel:openLicense(x.licenseurl)?'Open licence':'Licence check',type:'movies',image:'https://archive.org/services/img/'+encodeURIComponent(x.identifier)}));}
+        if(ar.ok){const ad=await ar.json();archiveItems=(ad.response?.docs||[]).map(x=>({identifier:x.identifier,title:x.title||x.identifier,creator:x.creator||'',year:x.year||'',description:typeof x.description==='string'?x.description:'',license:x.licenseurl||'',licenseLabel:openLicense(x.licenseurl)?'Open licence':'Licence check',type:x.mediatype==='audio'?'audio':'movies',image:'https://archive.org/services/img/'+encodeURIComponent(x.identifier)}));}
       }catch(_){}
     }
     state.items=archiveItems;
