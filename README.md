@@ -82,3 +82,13 @@ Use HTTPS in production. Set secrets to long random values, restrict admin acces
 ## Zimbabwe TV Guide integration
 
 Set `TV_GUIDE_API_KEY` in the Render service environment (never commit the key or expose it to browser JavaScript). ICEBACK TV uses the TV Guide API server-side to display Zimbabwe channel names, logos and programme listings. These records are guide metadata only; they are not video streams and do not create playback rights. The provider's free key returns yesterday's schedule; current and upcoming listings require the provider's Live plan. Existing playable channels must still be added separately in Content Centre using authorised HTTPS stream URLs.
+
+
+## ICEBACK Apps Store and Android download
+
+- The signed-in website includes a **Free Apps Store** directory with search and category filters.
+- Third-party app cards link to their official F-Droid listings. ICEBACK does not mirror or re-host third-party APKs. Users can inspect each app's current version, licence, permissions and file size at the source before installing.
+- F-Droid's package API is intended for displaying package information; use its signed repository indexes for security-sensitive package verification. See https://f-droid.org/en/docs/All_our_APIs/.
+- The public Android landing page is `/download.html`. It checks the latest GitHub Release and shows the APK link only when a non-debug APK asset has actually been published. Until then, users can install the PWA from their Android browser; that is an app-style web install, not an APK.
+- To publish a signed APK, configure the four GitHub Actions repository secrets described in `android/README.md`, run the **ICEBACK Android signed release** workflow, and publish the resulting signed APK in a GitHub Release. The download page then picks up the latest APK automatically.
+- Android website distribution requires a release-ready signed APK and users may need to approve installation from that browser. See https://developer.android.com/studio/publish#publishing-website.
