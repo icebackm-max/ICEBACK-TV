@@ -252,6 +252,35 @@ app.get('/api/catalogue/:id/play', sessionOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 const TV_CATEGORIES = ['kids','family','indian','action','movies','news','sports','music','documentary','lifestyle','religion','general','zimbabwe'];
+
+const tvGuideCache = new Map();
+async function fetchTVGuide(pathname, cacheKey) {
+  const apiKey = process.env.TV_GUIDE_API_KEY;
+  if (!apiKey) return { configured: false, data: [], meta: null };
+  const cached = tvGuideCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.payload;
+  const response = await fetch('https://api.tvguideapi.com/v1' + pathname, {
+    headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
+    signal: AbortSignal.timeout(12000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error('TV Guide provider request failed.');
+    error.status = response.status;
+    throw error;
+  }
+  const result = { configured: true, data: Array.isArray(payload.data) ? payload.data : [], meta: payload.meta || null };
+  tvGuideCache.set(cacheKey, { expiresAt: Date.now() + 10 * 60 * 1000, payload: result });
+  return result;
+}
+function sendTVGuideError(res, error) {
+  console.warn('TV Guide API request failed:', error.status || error.name || 'unknown');
+  if (error.status === 401) return res.status(502).json({ error: 'The TV Guide API key was rejected. Check TV_GUIDE_API_KEY in Render.' });
+  if (error.status === 429) return res.status(503).json({ error: 'The TV Guide API rate limit was reached. Please try again later.' });
+  if (error.status === 403 || error.status === 402) return res.status(503).json({ error: 'This TV Guide feature is not included in the current API plan.' });
+  return res.status(502).json({ error: 'The TV Guide service is temporarily unavailable. Please try again later.' });
+}
+
 const TV_RATINGS = ['G','PG','12','15','18'];
 app.get('/api/channels', sessionOnly, async (req, res, next) => {
   try {
@@ -271,6 +300,35 @@ app.get('/api/channels/:id/guide', sessionOnly, async (req, res, next) => {
     res.json({ programmes: result.rows });
   } catch (e) { next(e); }
 });
+
+app.get('/api/tv-guide/channels', sessionOnly, async (_req, res) => {
+  try {
+    const result = await fetchTVGuide('/countries/ZW/channels', 'channels:ZW');
+    res.json({ configured: result.configured, channels: result.data, meta: result.meta });
+  } catch (error) { sendTVGuideError(res, error); }
+});
+app.get('/api/tv-guide/channels/:id/schedule', sessionOnly, async (req, res) => {
+  const channelId = String(req.params.id || '');
+  if (!/^ch_[a-z0-9]+$/i.test(channelId)) return res.status(400).json({ error: 'Invalid TV Guide channel ID.' });
+  const date = String(req.query.date || '');
+  if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: 'Date must use YYYY-MM-DD.' });
+  const timeZone = 'Africa/Harare';
+  const query = new URLSearchParams({ tz: timeZone });
+  if (date) query.set('date', date);
+  try {
+    const result = await fetchTVGuide('/channels/' + encodeURIComponent(channelId) + '/schedule?' + query.toString(), 'schedule:' + channelId + ':' + (date || 'plan-default'));
+    res.json({
+      configured: result.configured,
+      programmes: result.data.map(item => ({
+        id: item.id, title: item.title, synopsis: item.descr || item.description || item.sub_title || '',
+        starts_at: item.start, ends_at: item.stop, categories: item.category || [], flags: item.flags || {}
+      })),
+      meta: result.meta,
+      planNotice: 'The TV Guide API free key returns yesterday’s listings. Current and upcoming schedules require its Live plan.'
+    });
+  } catch (error) { sendTVGuideError(res, error); }
+});
+
 app.get('/api/channels/:id/play', sessionOnly, async (req, res, next) => {
   try {
     const result = await pool.query('SELECT id,name,playback_url,parental_rating FROM tv_channels WHERE id=$1 AND is_published=TRUE', [req.params.id]);
