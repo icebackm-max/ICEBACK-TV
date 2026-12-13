@@ -1,3 +1,4 @@
+if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 (() => {
   const status=document.getElementById("download-status");
   const apk=document.getElementById("apk-download");
