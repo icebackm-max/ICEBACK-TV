@@ -112,25 +112,52 @@ async function playTitle(id) {
 async function loadChannels() {
   const channelGrid = document.querySelector('#channel-grid');
   if (!token) return;
-  channelGrid.innerHTML = '<p class="muted">Loading channels…</p>';
-  try {
-    const params = new URLSearchParams();
-    if (activeChannelCategory !== 'all') params.set('category', activeChannelCategory);
-    if (kidsMode) params.set('kids', 'true');
-    const data = await memberApi('/api/channels?' + params.toString());
-    channelGrid.innerHTML = data.channels.map(channel => {
-      const logo = channel.logo_url ? '<img src="' + escapeHtml(channel.logo_url) + '" alt="' + escapeHtml(channel.name) + '">' : escapeHtml(channel.name.slice(0,2).toUpperCase());
-      return '<article class="channel-card"><div class="channel-live-tag">LIVE CHANNEL</div><div class="channel-logo">' + logo + '</div><h3>' + escapeHtml(channel.channel_number ? String(channel.channel_number).padStart(2,'0') + ' · ' + channel.name : channel.name) + '</h3><p>' + escapeHtml(channel.description || channel.category) + '</p><div class="channel-meta"><span>' + escapeHtml(channel.category.toUpperCase()) + '</span><span>' + escapeHtml(channel.parental_rating) + ' RATING</span></div><div class="channel-actions"><button class="btn btn-primary" data-channel-play="' + channel.id + '">▶ Watch</button><button class="btn btn-outline" data-channel-guide="' + channel.id + '" data-channel-name="' + escapeHtml(channel.name) + '">TV Guide</button></div></article>';
-    }).join('') || '<p class="muted">No channels in this category yet. We will add licensed channels as providers are connected.</p>';
-  } catch (error) { channelGrid.innerHTML = '<p class="member-error">' + escapeHtml(error.message) + '</p>'; }
+  channelGrid.innerHTML = '<p class="muted">Loading ICEBACK channels and Zimbabwe TV listings…</p>';
+  const params = new URLSearchParams();
+  if (activeChannelCategory !== 'all') params.set('category', activeChannelCategory);
+  if (kidsMode) params.set('kids', 'true');
+  const [localResult, guideResult] = await Promise.allSettled([
+    memberApi('/api/channels?' + params.toString()),
+    memberApi('/api/tv-guide/channels?country=ZW')
+  ]);
+  const localChannels = localResult.status === 'fulfilled' ? localResult.value.channels || [] : [];
+  const guideChannels = guideResult.status === 'fulfilled' ? guideResult.value.channels || [] : [];
+  const localHtml = localChannels.map(channel => {
+    const logo = channel.logo_url ? '<img src="' + escapeHtml(channel.logo_url) + '" alt="' + escapeHtml(channel.name) + '">' : escapeHtml(channel.name.slice(0,2).toUpperCase());
+    return '<article class="channel-card"><div class="channel-live-tag">ICEBACK STREAM</div><div class="channel-logo">' + logo + '</div><h3>' + escapeHtml(channel.channel_number ? String(channel.channel_number).padStart(2,'0') + ' · ' + channel.name : channel.name) + '</h3><p>' + escapeHtml(channel.description || channel.category) + '</p><div class="channel-meta"><span>' + escapeHtml(channel.category.toUpperCase()) + '</span><span>' + escapeHtml(channel.parental_rating) + ' RATING</span></div><div class="channel-actions"><button class="btn btn-primary" data-channel-play="' + channel.id + '">▶ Watch</button><button class="btn btn-outline" data-channel-guide="' + channel.id + '" data-channel-name="' + escapeHtml(channel.name) + '">TV Guide</button></div></article>';
+  }).join('');
+  const guideHtml = guideChannels.filter(channel => {
+    const categories = (channel.categories || []).map(value => String(value).toLowerCase());
+    if (kidsMode && !categories.includes('kids')) return false;
+    return activeChannelCategory === 'all' || categories.includes(activeChannelCategory);
+  }).map(channel => {
+    const category = (channel.categories || ['general']).join(' · ');
+    const logo = channel.logo ? '<img src="' + escapeHtml(channel.logo) + '" alt="' + escapeHtml(channel.name) + '" loading="lazy">' : escapeHtml(String(channel.name || 'TV').slice(0,2).toUpperCase());
+    return '<article class="channel-card"><div class="channel-live-tag">ZIMBABWE TV GUIDE</div><div class="channel-logo">' + logo + '</div><h3>' + escapeHtml(channel.name) + '</h3><p>' + escapeHtml([channel.owner, category].filter(Boolean).join(' · ')) + '</p><div class="channel-meta"><span>SCHEDULE DATA</span><span>NOT A VIDEO STREAM</span></div><div class="channel-actions"><button class="btn btn-outline" data-channel-guide="' + escapeHtml(channel.id) + '" data-channel-name="' + escapeHtml(channel.name) + '">View TV Guide</button></div></article>';
+  }).join('');
+  const errors = [];
+  if (localResult.status === 'rejected') errors.push('ICEBACK channel list could not load.');
+  if (guideResult.status === 'rejected') errors.push(guideResult.reason?.message || 'Zimbabwe TV Guide could not load.');
+  channelGrid.innerHTML = (localHtml + guideHtml) || '<p class="muted">No channels were returned. Add licensed streams in Content Centre; TV Guide listings are shown separately and do not include video playback.</p>';
+  if (errors.length) channelGrid.insertAdjacentHTML('beforeend','<p class="muted">' + escapeHtml(errors.join(' ')) + '</p>');
 }
 async function showChannelGuide(id, name) {
   const list = document.querySelector('#guide-list');
   document.querySelector('#guide-heading').textContent = 'TV Guide — ' + name;
   list.innerHTML = '<p class="muted">Loading schedule…</p>';
   try {
-    const data = await memberApi('/api/channels/' + encodeURIComponent(id) + '/guide');
-    list.innerHTML = data.programmes.map(item => '<div class="guide-item"><span><strong>' + escapeHtml(item.title) + '</strong><br><span class="muted">' + escapeHtml(item.synopsis || '') + '</span></span><small>' + new Date(item.starts_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + ' – ' + new Date(item.ends_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + '</small></div>').join('') || '<p class="muted">No programme schedule has been added for this channel yet.</p>';
+    const external = String(id).startsWith('ch_');
+    const data = await memberApi(external
+      ? '/api/tv-guide/channels/' + encodeURIComponent(id) + '/schedule'
+      : '/api/channels/' + encodeURIComponent(id) + '/guide');
+    const programmes = data.programmes || [];
+    const programmeHtml = programmes.map(item => {
+      const start = item.starts_at || item.start, stop = item.ends_at || item.stop;
+      const description = item.synopsis || item.descr || item.description || item.sub_title || '';
+      return '<div class="guide-item"><span><strong>' + escapeHtml(item.title) + '</strong><br><span class="muted">' + escapeHtml(description) + '</span></span><small>' + (start ? new Date(start).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '') + ' – ' + (stop ? new Date(stop).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '') + '</small></div>';
+    }).join('');
+    const notice = external ? '<p class="muted">TV Guide data only — this listing does not provide a playable stream. The free API key shows yesterday’s schedule; current and upcoming listings require the Live plan.</p>' : '';
+    list.innerHTML = (programmeHtml || '<p class="muted">No programme listings were returned for this date.</p>') + notice;
   } catch (error) { list.innerHTML = '<p class="member-error">' + escapeHtml(error.message) + '</p>'; }
 }
 async function playChannel(id) {
