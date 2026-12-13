@@ -2,60 +2,74 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090b12">
-<meta name="description" content="ICEBACK MEDIA helps you discover, preview and save free-to-use movies, videos and music, with data saver mode for low-data browsing.">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="ICEBACK MEDIA — discover free-to-use films, videos and music with smart low-data browsing.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://iceback-tv.onrender.com/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="ICEBACK MEDIA">
-<meta property="og:title" content="ICEBACK MEDIA — Movies, Music & Downloads">
-<meta property="og:description" content="Discover free-to-use movies, videos and music. Preview first, choose your quality and save data.">
-<meta property="og:url" content="https://iceback-tv.onrender.com/">
-<meta name="twitter:card" content="summary">
-<title>ICEBACK MEDIA — Free Movies, Music & Downloads</title>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"ICEBACK MEDIA","url":"https://iceback-tv.onrender.com/","description":"Discover and preview open-licensed movies, videos and music with data saver mode.","publisher":{"@type":"Organization","name":"ICEBACK MASTER TECH","email":"icebackmaster@gmail.com"}}</script>
+<meta property="og:title" content="ICEBACK MEDIA — Watch. Discover. Enjoy.">
+<meta property="og:description" content="A smarter entertainment library with free access and data saver mode.">
+<meta property="og:url" content="https://iceback-tv.onrender.com/"><meta name="twitter:card" content="summary">
+<title>ICEBACK MEDIA — Watch. Discover. Enjoy.</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"ICEBACK MEDIA","url":"https://iceback-tv.onrender.com/","description":"Discover free-to-use films, videos and music.","publisher":{"@type":"Organization","name":"ICEBACK MASTER TECH","email":"icebackmaster@gmail.com"}}</script>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/media.css">
 </head>
 <body>
-<div class="app-shell">
+<section id="auth-gate" class="auth-gate">
+  <div class="auth-brand"><span class="brand-mark">I</span><span>ICEBACK <b>MEDIA</b></span></div>
+  <div class="auth-layout">
+    <div class="auth-promo">
+      <div class="auth-kicker"><span class="live-dot"></span> YOUR ENTERTAINMENT SPACE</div>
+      <h1>Discover more.<br><span>Enjoy every moment.</span></h1>
+      <p>One home for movies, videos and music discovery. Clean design, smart data saving and a library that stays free to access.</p>
+      <div class="auth-benefits"><div><b>01</b><span>Discover media worth your time</span></div><div><b>02</b><span>Preview before choosing a file</span></div><div><b>03</b><span>Save data with smart quality choices</span></div></div>
+      <div class="auth-promo-foot">BY ICEBACK MASTER TECH <span>·</span> FREE ACCESS</div>
+    </div>
+    <div class="auth-card">
+      <div class="auth-card-top"><div class="auth-mini-logo">I</div><span>ICEBACK ACCOUNT</span><span class="free-pill">FREE FOREVER</span></div>
+      <div class="auth-tabs"><button id="tab-signin" class="auth-tab active" type="button">Sign in</button><button id="tab-signup" class="auth-tab" type="button">Create account</button></div>
+      <h2 id="auth-heading">Welcome back.</h2><p id="auth-subheading" class="auth-subheading">Sign in to continue to ICEBACK MEDIA.</p>
+      <form id="auth-form" class="auth-form">
+        <label id="auth-name-wrap" hidden>Full name<input id="auth-name" maxlength="80" autocomplete="name" placeholder="Your name"></label>
+        <label>Email address<input id="auth-email" type="email" required autocomplete="email" placeholder="name@example.com"></label>
+        <label>Password<input id="auth-password" type="password" required minlength="8" maxlength="128" autocomplete="current-password" placeholder="Enter your password"></label>
+        <button class="auth-submit" id="auth-submit" type="submit"><span>Sign in securely</span><b>→</b></button>
+        <p id="auth-message" class="auth-message" role="status" aria-live="polite">Your account is free. No subscription required.</p>
+      </form>
+      <div class="auth-divider"><span></span> OR CONTINUE WITH <span></span></div>
+      <div class="social-row"><button type="button" data-provider="google"><b>G</b> Google</button><button type="button" data-provider="github"><b>⌘</b> GitHub</button></div>
+      <div class="auth-card-foot">By continuing, you agree to use ICEBACK responsibly. <a href="/privacy.html" target="_blank">Privacy policy</a>.</div>
+    </div>
+  </div>
+  <footer class="auth-footer"><span>© <span id="year"></span> ICEBACK MEDIA</span><span>FREE TO VISIT · MADE BY ICEBACK MASTER TECH</span><a href="mailto:icebackmaster@gmail.com">NEED HELP?</a></footer>
+</section>
+<div class="app-shell" id="app-shell" hidden>
 <aside class="sidebar" id="sidebar">
-<a class="brand" href="/"><span class="brand-mark">I</span><span>ICEBACK<span class="brand-light"> MEDIA</span></span></a>
-<div class="side-label">DISCOVER</div>
-<button class="nav-item active" data-view="home">⌂ <span>Home</span></button>
-<button class="nav-item" data-view="movies">▣ <span>Movies & videos</span></button>
-<button class="nav-item" data-view="music">♫ <span>Music</span></button>
-<button class="nav-item" data-view="downloads">↓ <span>Downloads</span><b id="download-count">0</b></button>
-<div class="side-label">YOUR SPACE</div>
-<button class="nav-item" data-view="saved">♡ <span>Saved library</span></button>
-<button class="nav-item" data-view="status">◉ <span>Status saver guide</span></button>
-<button class="nav-item" data-view="vault">▣ <span>Private vault</span></button>
-<button class="nav-item" data-view="profile">◉ <span>My profile</span></button>
-<div class="sidebar-bottom"><div class="data-state"><span class="pulse"></span><div><b>DATA SAVER</b><small id="data-state-label">ON · Low data mode</small></div><label class="switch"><input id="data-saver" type="checkbox" checked><span></span></label></div><a href="mailto:icebackmaster@gmail.com?subject=ICEBACK%20Support">Contact ICEBACK MASTER TECH ↗</a><small>ICEBACK MEDIA · BY ICEBACK MASTER TECH</small></div>
+  <a class="brand" href="/"><span class="brand-mark">I</span><span>ICEBACK <b>MEDIA</b></span></a>
+  <div class="side-label">MENU</div>
+  <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span><span>Home</span></button>
+  <button class="nav-item" data-view="movies"><span class="nav-icon">▣</span><span>Movies & videos</span></button>
+  <button class="nav-item" data-view="music"><span class="nav-icon">♫</span><span>Music</span></button>
+  <button class="nav-item" data-view="downloads"><span class="nav-icon">↓</span><span>Downloads</span><b id="download-count">0</b></button>
+  <div class="side-divider"></div><div class="side-label">YOUR LIBRARY</div>
+  <button class="nav-item" data-view="saved"><span class="nav-icon">♡</span><span>Saved videos</span></button>
+  <button class="nav-item" data-view="status"><span class="nav-icon">◉</span><span>Status saver guide</span></button>
+  <button class="nav-item" data-view="vault"><span class="nav-icon">▣</span><span>Private vault</span></button>
+  <div class="sidebar-bottom"><div class="data-state"><span class="pulse"></span><div><b>DATA SAVER</b><small id="data-state-label">ON · Low data mode</small></div><label class="switch"><input id="data-saver" type="checkbox" checked><span></span></label></div><button class="nav-item" data-view="profile"><span class="nav-icon">⚙</span><span>Settings</span></button><a href="mailto:icebackmaster@gmail.com?subject=ICEBACK%20Support">Help & feedback ↗</a><small>ICEBACK MEDIA · BY ICEBACK MASTER TECH</small></div>
 </aside>
 <main class="main">
-<header class="topbar"><button class="mobile-menu" id="menu-toggle" aria-label="Open menu">☰</button><div class="crumb">YOUR WORLD, <span>YOUR DOWNLOADS.</span></div><div class="top-actions"><span class="fast-pill">⚡ FAST MODE</span><button class="icon-btn" id="theme-toggle" title="Change theme">◐</button><button class="account-btn" id="open-auth" type="button">Sign in</button><button class="profile-chip" data-view="profile"><span id="avatar-initials">I</span><b id="top-name">Guest</b></button></div></header>
-<section class="welcome"><div><div class="eyebrow"><span class="pulse"></span> ENTERTAINMENT WITHOUT THE WASTE</div><h1>Good stories.<br><em>Less data.</em></h1><p>Discover free-to-use films, videos and music. Preview first, choose your quality, and keep an eye on every megabyte.</p><div class="hero-actions"><button class="primary-btn" data-focus-search>Explore library <span>↗</span></button><button class="soft-btn" data-view="downloads">My downloads ↓</button></div><small class="welcome-note">Free catalogue · Data saver starts ON · No paid membership required</small></div><div class="hero-stat"><div class="stat-ring">ICE<span>+</span></div><b>SMART DOWNLOADS</b><small>Know the file size before you download.</small><div class="stat-row"><span>DATA SAVER</span><strong>ACTIVE</strong></div></div></section>
-<section class="search-panel" id="search-panel"><div class="search-heading"><div><div class="eyebrow">FIND YOUR NEXT FAVOURITE</div><h2>Search the library</h2></div><span class="source-tag">OPEN MEDIA SOURCES</span></div><form id="search-form"><span class="search-icon">⌕</span><input id="search-input" type="search" placeholder="Type a movie, video, artist or song…" autocomplete="off" required><select id="media-type" aria-label="Media type"><option value="movies">Movies & videos</option><option value="audio">Music & audio</option></select><button class="primary-btn" type="submit">Search</button></form><div class="quick-tags"><button data-query="public domain short films">Short films</button><button data-query="classical music">Classical music</button><button data-query="animation">Animation</button><button data-query="African music">African music</button><button data-query="documentary">Documentaries</button></div></section>
-<section class="content-section" id="results-section"><div class="section-head"><div><div class="eyebrow" id="result-eyebrow">CURATED DISCOVERY</div><h2 id="section-title">Explore free media</h2></div><span id="result-count" class="muted">Search public media collections</span></div><div id="results" class="media-grid"><div class="empty-state"><span>✦</span><b>Your next favourite is waiting.</b><p>Search for a title, artist or topic. We'll show the source and available file sizes.</p></div></div></section>
-<section class="feature-strip"><article><span>◉</span><div><b>Watch online</b><small>Preview supported media before saving.</small></div></article><article><span>↓</span><div><b>Choose your quality</b><small>See estimated MB or GB before download.</small></div></article><article><span>⚡</span><div><b>Data saver first</b><small>Automatically prefers smaller files.</small></div></article></section>
-<footer><span>© <span id="year"></span> ICEBACK MEDIA · BY ICEBACK MASTER TECH</span><span class="visitor-counter">Visitors: <b id="visitor-count">—</b></span><span><a href="/privacy.html">Privacy</a><a href="mailto:icebackmaster@gmail.com?subject=ICEBACK%20Support">Contact us</a><a href="/manifest.webmanifest">Installable web app</a><a href="https://archive.org/" target="_blank" rel="noopener">Media source</a></span></footer>
+<header class="topbar"><button class="mobile-menu" id="menu-toggle" aria-label="Open menu">☰</button><a class="mobile-brand" href="/">ICEBACK <b>MEDIA</b></a><form id="search-form" class="top-search"><span>⌕</span><input id="search-input" type="search" placeholder="Search movies, music and videos…" autocomplete="off" required><select id="media-type" aria-label="Media type"><option value="movies">Videos</option><option value="audio">Music</option></select><button type="submit" aria-label="Search">Search</button></form><div class="top-actions"><button class="icon-btn" id="theme-toggle" title="Switch theme">◐</button><button class="upload-btn" data-view="downloads">↓ <span>Downloads</span></button><button class="profile-chip" data-view="profile"><span id="avatar-initials">I</span><b id="top-name">Member</b></button><button class="signout-btn" id="header-signout" title="Sign out">↪</button></div></header>
+<div class="category-bar"><button class="category-chip active" data-query="popular public domain movies">For you</button><button class="category-chip" data-query="public domain movies">Movies</button><button class="category-chip" data-query="short films">Short films</button><button class="category-chip" data-query="documentary">Documentaries</button><button class="category-chip" data-query="animation">Animation</button><button class="category-chip" data-query="classical music">Music</button><button class="category-chip" data-query="African music">African music</button></div>
+<section class="welcome"><div class="welcome-copy"><div class="eyebrow"><span class="pulse"></span> WELCOME TO YOUR MEDIA SPACE</div><h1>Watch what<br><span>moves you.</span></h1><p>Explore movies, videos and music from open media collections. Preview first, pick your quality and keep your data under control.</p><div class="hero-actions"><button class="primary-btn" data-focus-search>Explore library <span>→</span></button><button class="soft-btn" data-view="saved">Your saved library</button></div><small class="welcome-note">FREE ACCESS <i>·</i> DATA SAVER ON <i>·</i> SMART DISCOVERY</small></div><div class="welcome-art"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-tile tile-back">♫</div><div class="art-tile tile-front">▶</div><div class="art-caption"><b>ICEBACK PICKS</b><small>Discover your next favourite</small></div></div></section>
+<section class="content-section" id="results-section"><div class="section-head"><div><div class="eyebrow" id="result-eyebrow">DISCOVER SOMETHING NEW</div><h2 id="section-title">Explore the library</h2></div><span id="result-count" class="muted">Search open media collections</span></div><div id="results" class="media-grid"><div class="empty-state"><span>✦</span><b>Your next favourite is waiting.</b><p>Search for a title, artist or topic to explore the collection.</p></div></div></section>
+<section class="feature-strip"><article><span>◉</span><div><b>Preview first</b><small>See what you are opening before you download.</small></div></article><article><span>↓</span><div><b>Choose your quality</b><small>Know the file size before saving.</small></div></article><article><span>⚡</span><div><b>Save your data</b><small>Smaller files are preferred by default.</small></div></article></section>
+<footer><span>© <span id="app-year"></span> ICEBACK MEDIA · BY ICEBACK MASTER TECH</span><span class="visitor-counter">COMMUNITY VISITORS <b id="visitor-count">—</b></span><span><a href="/privacy.html">Privacy</a><a href="mailto:icebackmaster@gmail.com">Contact</a><a href="https://archive.org/" target="_blank" rel="noopener">Source library</a></span></footer>
 </main></div>
-<dialog id="auth-dialog" class="media-dialog small-dialog">
-<div class="dialog-head"><div><small>FREE ICEBACK ACCOUNT</small><h2 id="auth-heading">Welcome to ICEBACK</h2></div><button class="icon-btn" id="auth-close" aria-label="Close">×</button></div>
-<p class="muted">The website and media discovery remain free. An account is optional and helps identify your profile.</p>
-<form id="auth-form" class="profile-form">
-<label id="auth-name-wrap">Display name<input id="auth-name" maxlength="80" autocomplete="name" placeholder="Your name"></label>
-<label>Email address<input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
-<label>Password<input id="auth-password" type="password" required minlength="8" maxlength="128" autocomplete="current-password" placeholder="At least 8 characters"></label>
-<button class="primary-btn" id="auth-submit" type="submit">Sign in</button>
-<p id="auth-message" role="status" aria-live="polite"></p>
-</form>
-<div class="auth-actions"><button type="button" id="auth-mode">Create a free account</button><button type="button" data-provider="google">Continue with Google</button><button type="button" data-provider="github">Continue with GitHub</button><button type="button" id="auth-signout" hidden>Sign out</button></div>
-</dialog>
 <dialog id="media-dialog" class="media-dialog"><div class="dialog-head"><div><small id="dialog-type">MEDIA PREVIEW</small><h2 id="dialog-title">Title</h2></div><button class="icon-btn" id="dialog-close" aria-label="Close">×</button></div><div id="player-wrap"></div><p id="dialog-description" class="muted"></p><div class="download-controls"><label>QUALITY / FILE<select id="quality-select"></select></label><div class="size-estimate"><small>DOWNLOAD SIZE</small><b id="file-size">—</b></div><button class="primary-btn" id="download-button">Download ↓</button></div><p class="license-note" id="license-note"></p><a id="source-link" target="_blank" rel="noopener">View original source ↗</a></dialog>
-<dialog id="profile-dialog" class="media-dialog small-dialog"><div class="dialog-head"><div><small>YOUR ICEBACK SPACE</small><h2>Profile & settings</h2></div><button class="icon-btn" data-close="profile-dialog">×</button></div><form id="profile-form" class="profile-form"><label>Display name<input id="profile-name" maxlength="40" placeholder="Your name"></label><label>Bio<input id="profile-bio" maxlength="120" placeholder="A little about you"></label><label>Language<select id="profile-language"><option>English</option><option>Shona</option><option>Ndebele</option><option>French</option><option>Português</option><option>Swahili</option><option>Arabic</option><option>中文</option><option>日本語</option><option>Hindi</option></select></label><button class="primary-btn" type="submit">Save profile</button></form><div class="settings-list"><button id="clear-cache">Clear ICEBACK temporary cache</button><button id="share-app">Share ICEBACK with a friend</button><a href="mailto:icebackmaster@gmail.com?subject=ICEBACK%20Support">Contact us: icebackmaster@gmail.com</a><p>App version 2.0 · Android signed release is being prepared.</p></div></dialog>
+<dialog id="profile-dialog" class="media-dialog small-dialog"><div class="dialog-head"><div><small>YOUR ICEBACK SPACE</small><h2>Profile & settings</h2></div><button class="icon-btn" data-close="profile-dialog">×</button></div><form id="profile-form" class="profile-form"><label>Display name<input id="profile-name" maxlength="40" placeholder="Your name"></label><label>Bio<input id="profile-bio" maxlength="120" placeholder="A little about you"></label><label>Language<select id="profile-language"><option>English</option><option>Shona</option><option>Ndebele</option><option>French</option><option>Português</option><option>Swahili</option><option>Arabic</option><option>中文</option><option>日本語</option><option>Hindi</option></select></label><button class="primary-btn" type="submit">Save profile</button></form><div class="settings-list"><button id="clear-cache">Clear ICEBACK temporary cache</button><button id="share-app">Share ICEBACK with a friend</button><button id="settings-signout">Sign out of ICEBACK</button><a href="mailto:icebackmaster@gmail.com?subject=ICEBACK%20Support">Contact us: icebackmaster@gmail.com</a><p>App version 2.1 · Free public access.</p></div></dialog>
 <dialog id="info-dialog" class="media-dialog small-dialog"><div class="dialog-head"><div><small>ICEBACK MEDIA</small><h2 id="info-title">Information</h2></div><button class="icon-btn" data-close="info-dialog">×</button></div><div id="info-body" class="info-body"></div></dialog>
 <script src="/media.js" defer></script><script src="/visitor.js" defer></script><script type="module" src="/auth.js"></script>
 </body></html>
