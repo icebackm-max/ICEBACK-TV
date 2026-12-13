@@ -39,3 +39,6 @@ body.dark .apps-toolbar>input{background:#171a20;color:#f5f6f8;border-color:#343
 body.dark .apps-categories .category-chip{background:#292e37;color:#e4e7eb}
 body.dark .apps-categories .category-chip.active{background:#e21b32;color:#fff}
 @media(max-width:760px){.apps-categories{flex-wrap:nowrap}.apps-toolbar>input{max-width:none}}
+
+/* Free music catalogue providers and preview player */
+.musicbrainz-tag{color:#385b9b}.itunes-tag{color:#a33b8f}.music-preview{display:grid;gap:10px;margin:12px 0}.music-preview p{font-size:11px;color:var(--muted)}.music-preview audio{width:100%;max-width:560px}
