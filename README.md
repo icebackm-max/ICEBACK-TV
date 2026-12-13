@@ -49,6 +49,17 @@ Run this command from a trusted local terminal, replacing the example connection
 
 This repository does not include movie files, TV channel feeds, sports broadcasts, or an Android APK binary. Add only content and streams you own or are licensed to distribute. Add a signed Android APK release URL in `PUBLIC_APK_URL` after building and signing the Android app. Android TV, Samsung Tizen and LG webOS clients are planned integrations; this web/PWA starter is not those native apps.
 
+
+## Universal video and music discovery
+
+The ICEBACK MEDIA experience includes one search interface for YouTube videos, channels and playlists; Spotify tracks, artists, albums and playlists; and open-licensed media from the Internet Archive.
+
+Optional server-side environment variables:
+- `YOUTUBE_API_KEY` — YouTube Data API v3 key from Google Cloud Console.
+- `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` — Spotify Developer app credentials.
+
+Add these variables to the Render service environment (not to browser JavaScript and never commit real values). Redeploy after adding them. Without these optional credentials, the corresponding provider search will not return live catalogue results. Internet Archive open-media search remains available. YouTube and Spotify playback stays on their official player/source links; ICEBACK does not bypass provider restrictions or offer unauthorised downloads.
+
 ## Admin API
 
 Send `Authorization: Bearer <ADMIN_API_KEY>` to:
