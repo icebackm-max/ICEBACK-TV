@@ -18,3 +18,24 @@ body.dark{color-scheme:dark;--bg:#0f1115;--surface:#171a20;--surface-2:#242831;-
 .discovery-card .media-card-actions a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .discovery-embed{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#111}
 @media(max-width:650px){.provider-status{font-size:11px}.discovery-embed{min-height:190px}}
+
+/* ICEBACK free Android Apps Store */
+.apps-section{scroll-margin-top:90px}
+.apps-intro{max-width:760px;color:var(--muted);font-size:12px;line-height:1.8;margin:-5px 0 18px}
+.apps-toolbar{display:grid;gap:10px;margin-bottom:18px}
+.apps-toolbar>input{width:100%;max-width:560px;padding:13px 15px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);outline:0}
+.apps-categories{padding:2px 0;flex-wrap:wrap}
+.apps-categories .category-chip{background:#eceef1}
+.app-store-card .app-store-icon{height:104px;display:grid;place-items:center;background:linear-gradient(135deg,#202630,#444d5c);color:#fff;font:800 42px Outfit,Arial,sans-serif}
+.app-store-tags{display:flex;gap:6px;margin-bottom:9px}
+.app-store-tags span{font-size:7px;font-weight:900;letter-spacing:.1em;padding:5px 7px;border-radius:20px;background:#eaf8f1;color:#168657}
+.app-package{display:block;margin-top:9px;color:#89919c;font-size:8px;overflow-wrap:anywhere}
+.app-source-link{display:flex;justify-content:center;margin-top:12px}
+.apps-trust-note{display:grid;gap:7px;margin-top:22px;padding:17px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:11px;line-height:1.7;color:var(--muted)}
+.apps-trust-note b{color:var(--text)}
+.apps-trust-note a{color:var(--accent);font-weight:900}
+.download-hero-link{display:inline-flex;align-items:center;text-decoration:none}
+body.dark .apps-toolbar>input{background:#171a20;color:#f5f6f8;border-color:#343a45}
+body.dark .apps-categories .category-chip{background:#292e37;color:#e4e7eb}
+body.dark .apps-categories .category-chip.active{background:#e21b32;color:#fff}
+@media(max-width:760px){.apps-categories{flex-wrap:nowrap}.apps-toolbar>input{max-width:none}}
