@@ -178,7 +178,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   const jobs = [];
   if (type !== 'music' && process.env.YOUTUBE_API_KEY) {
     jobs.push((async () => {
-      const params = new URLSearchParams({ part: 'snippet', q, type: 'video,channel,playlist', maxResults: '12', safeSearch: 'moderate', order: 'relevance', key: process.env.YOUTUBE_API_KEY });
+      const params = new URLSearchParams({ part: 'snippet', q, type: 'video', maxResults: '12', safeSearch: 'moderate', order: 'relevance', key: process.env.YOUTUBE_API_KEY });
       if (regionCode) params.set('regionCode', regionCode);
       const response = await fetch('https://www.googleapis.com/youtube/v3/search?' + params, { signal: AbortSignal.timeout(12000) });
       const data = await response.json().catch(() => ({}));
