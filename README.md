@@ -92,3 +92,24 @@ Set `TV_GUIDE_API_KEY` in the Render service environment (never commit the key o
 - The public Android landing page is `/download.html`. It checks the latest GitHub Release and shows the APK link only when a non-debug APK asset has actually been published. Until then, users can install the PWA from their Android browser; that is an app-style web install, not an APK.
 - To publish a signed APK, configure the four GitHub Actions repository secrets described in `android/README.md`, run the **ICEBACK Android signed release** workflow, and publish the resulting signed APK in a GitHub Release. The download page then picks up the latest APK automatically.
 - Android website distribution requires a release-ready signed APK and users may need to approve installation from that browser. See https://developer.android.com/studio/publish#publishing-website.
+
+
+## Sports Centre setup
+
+ICEBACK MEDIA uses API-Football for football fixtures, live scores, finished results and team search.
+
+1. Create an account at https://dashboard.api-football.com/ and generate an API key.
+2. In Render, open the ICEBACK MEDIA web service → **Environment**.
+3. Add `FOOTBALL_API_KEY` with the key from your API-Football dashboard.
+4. Save changes and redeploy. The key must stay in Render; do not put it in GitHub, browser JavaScript, or a public `.env.example` value.
+5. Open `/sports.html` and try the LIVE, UPCOMING and ENDED tabs or search for a team.
+
+The server caches football results to reduce API usage. Live results refresh about once per minute. Coverage and update frequency depend on the provider plan and competition.
+
+### Live sports video
+
+Football fixture data provides scores and match status; it does not grant video broadcast rights or include live match streams. To show a live video, add a broadcaster-authorised HTTPS HLS (.m3u8) or MP4 stream under **Admin → TV channel manager**, set its category to **Sports**, and publish it. Do not add pirated links or streams you are not authorised to distribute.
+
+### Admin analytics
+
+The protected admin dashboard records anonymous browser visits, page views, media/APK download starts, and accepted PWA installation prompts. It displays daily totals and a 30-day history. Download counts represent starts/clicks, not confirmed completed transfers from third-party download hosts. Analytics do not identify named people.

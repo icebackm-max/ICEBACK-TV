@@ -370,6 +370,76 @@ app.get('/api/sports/channels/:id/play', sportsLimiter, async (req, res, next) =
     res.json({ id: result.rows[0].id, title: result.rows[0].name, playbackUrl: parsed.toString() });
   } catch (e) { next(e); }
 });
+
+// API-Football data proxy. The provider key stays on the server and is never sent to browsers.
+const footballCache = new Map();
+async function footballRequest(endpoint, params = {}, ttlMs = 60000) {
+  const apiKey = process.env.FOOTBALL_API_KEY;
+  if (!apiKey) { const error = new Error('Football data is not configured. Add FOOTBALL_API_KEY in Render.'); error.status = 503; throw error; }
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null && String(value).length) query.set(key, String(value));
+  const url = 'https://v3.football.api-sports.io/' + endpoint + (query.size ? '?' + query.toString() : '');
+  const cacheKey = endpoint + '?' + query.toString();
+  const cached = footballCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  const response = await fetch(url, { headers: { 'x-apisports-key': apiKey }, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) { const error = new Error('Football data provider request failed.'); error.status = response.status; throw error; }
+  const payload = await response.json();
+  if (payload.errors && Object.keys(payload.errors).length) { const error = new Error('Football data provider returned an error.'); error.status = 502; throw error; }
+  const result = Array.isArray(payload.response) ? payload.response : [];
+  footballCache.set(cacheKey, { expiresAt: Date.now() + ttlMs, data: result });
+  if (footballCache.size > 500) { for (const [key, item] of footballCache) if (item.expiresAt < Date.now()) footballCache.delete(key); }
+  return result;
+}
+function footballError(res, error) {
+  if (error.status === 503) return res.status(503).json({ error: error.message });
+  if (error.status === 401 || error.status === 403) return res.status(502).json({ error: 'Football API key rejected or plan restricted. Check your API-Football dashboard and Render secret.' });
+  if (error.status === 429) return res.status(503).json({ error: 'Football API request limit reached. Cached results will be available when possible.' });
+  console.warn('Football API error:', error.status || error.name || 'unknown');
+  return res.status(502).json({ error: 'Football data is temporarily unavailable.' });
+}
+app.get('/api/sports/provider-status', sportsLimiter, (_req, res) => res.json({ configured: Boolean(process.env.FOOTBALL_API_KEY), provider: 'API-Football', message: process.env.FOOTBALL_API_KEY ? 'Football data provider configured.' : 'Add FOOTBALL_API_KEY in Render to enable fixtures and team search.' }));
+app.get('/api/sports/teams', sportsLimiter, async (req, res) => {
+  const search = String(req.query.search || '').trim().slice(0, 60);
+  if (search.length < 3) return res.status(400).json({ error: 'Enter at least 3 characters to search teams.' });
+  try {
+    const teams = await footballRequest('teams', { search }, 6 * 60 * 60 * 1000);
+    res.json({ teams: teams.slice(0, 30).map(item => ({ id: item.team?.id, name: item.team?.name, country: item.team?.country, logo: item.team?.logo, founded: item.team?.founded, venue: item.venue?.name })).filter(item => item.id) });
+  } catch (error) { footballError(res, error); }
+});
+app.get('/api/sports/fixtures', sportsLimiter, async (req, res) => {
+  const status = String(req.query.status || 'live').toLowerCase();
+  if (!['live','upcoming','ended'].includes(status)) return res.status(400).json({ error: 'Status must be live, upcoming or ended.' });
+  const team = req.query.team ? String(req.query.team) : '';
+  const league = req.query.league ? String(req.query.league) : '';
+  if ((team && !/^\d{1,10}$/.test(team)) || (league && !/^\d{1,10}$/.test(league))) return res.status(400).json({ error: 'Team and league filters must be numeric IDs.' });
+  const now = new Date();
+  const day = d => d.toISOString().slice(0,10);
+  const from = new Date(now), to = new Date(now);
+  if (status === 'upcoming') to.setUTCDate(to.getUTCDate() + 14);
+  if (status === 'ended') from.setUTCDate(from.getUTCDate() - 7);
+  const params = status === 'live' ? { live: 'all', team, league, timezone: 'Africa/Harare' } : { from: day(from), to: day(to), team, league, timezone: 'Africa/Harare' };
+  try {
+    const fixtures = await footballRequest('fixtures', params, status === 'live' ? 55000 : status === 'upcoming' ? 10 * 60 * 1000 : 5 * 60 * 1000);
+    const liveCodes = new Set(['1H','HT','2H','ET','BT','P','LIVE']);
+    const endedCodes = new Set(['FT','AET','PEN','AWD','WO']);
+    const selected = fixtures.filter(f => {
+      const code = String(f.fixture?.status?.short || '').toUpperCase();
+      if (status === 'live') return liveCodes.has(code);
+      if (status === 'ended') return endedCodes.has(code);
+      return !liveCodes.has(code) && !endedCodes.has(code);
+    }).map(f => ({
+      id: f.fixture?.id, date: f.fixture?.date, timestamp: f.fixture?.timestamp,
+      status: f.fixture?.status?.short, statusLong: f.fixture?.status?.long, elapsed: f.fixture?.status?.elapsed,
+      venue: f.fixture?.venue?.name, referee: f.fixture?.referee,
+      league: { id: f.league?.id, name: f.league?.name, country: f.league?.country, logo: f.league?.logo, round: f.league?.round },
+      teams: { home: { id: f.teams?.home?.id, name: f.teams?.home?.name, logo: f.teams?.home?.logo, winner: f.teams?.home?.winner }, away: { id: f.teams?.away?.id, name: f.teams?.away?.name, logo: f.teams?.away?.logo, winner: f.teams?.away?.winner } },
+      goals: f.goals, score: f.score
+    }));
+    res.json({ status, fixtures: selected, updatedAt: new Date().toISOString(), source: 'API-Football' });
+  } catch (error) { footballError(res, error); }
+});
+
 const TV_RATINGS = ['G','PG','12','15','18'];
 app.get('/api/channels', sessionOnly, async (req, res, next) => {
   try {
@@ -576,9 +646,24 @@ app.post('/api/community/visit', async (req, res, next) => {
     const page = String(req.body?.page || '/').slice(0, 160);
     if (!/^[a-zA-Z0-9_-]{16,100}$/.test(visitorId)) return res.status(400).json({ error: 'A valid anonymous visitor ID is required.' });
     await pool.query('INSERT INTO website_visits(visitor_hash,visit_date,page_path,last_seen_at,page_views) VALUES($1,CURRENT_DATE,$2,NOW(),1) ON CONFLICT(visitor_hash,visit_date,page_path) DO UPDATE SET last_seen_at=NOW(),page_views=website_visits.page_views+1', [hash(visitorId), page]);
+    await pool.query("INSERT INTO platform_events(event_type,visitor_hash,page_path) VALUES('page_view',$1,$2)", [hash(visitorId), page]);
     res.status(202).json({ ok: true });
   } catch (error) { next(error); }
 });
+
+app.post('/api/analytics/event', sportsLimiter, async (req, res, next) => {
+  try {
+    const visitorId = String(req.body?.visitorId || '').trim();
+    const eventType = String(req.body?.eventType || '');
+    const page = String(req.body?.page || '/').slice(0, 160);
+    const label = String(req.body?.label || '').slice(0, 180);
+    if (!/^[a-zA-Z0-9_-]{16,100}$/.test(visitorId)) return res.status(400).json({ error: 'A valid anonymous visitor ID is required.' });
+    if (!['media_download','apk_download','app_install'].includes(eventType)) return res.status(400).json({ error: 'Unsupported analytics event.' });
+    await pool.query('INSERT INTO platform_events(event_type,visitor_hash,page_path,resource_label) VALUES($1,$2,$3,$4)', [eventType, hash(visitorId), page, label || null]);
+    res.status(202).json({ ok: true });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/community/members', async (_req, res, next) => {
   try {
     const result = await pool.query("SELECT u.id,u.username,u.display_name,u.avatar_url,p.last_seen_at,(p.last_seen_at > NOW() - INTERVAL '90 seconds') AS is_online FROM streamer_users u JOIN streamer_presence p ON p.user_id=u.id WHERE u.is_active=TRUE ORDER BY p.last_seen_at DESC LIMIT 30");
@@ -751,12 +836,24 @@ app.post('/api/admin/payments/orders/:id/reject', adminOnly, async (req,res,next
 
 app.get('/api/admin/visitor-stats', adminOnly, async (_req,res,next) => {
   try {
-    const result=await pool.query(`SELECT
+    const totals = await pool.query(`SELECT
       (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits) AS total_visitors,
       (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits WHERE visit_date=CURRENT_DATE) AS visitors_today,
       (SELECT COALESCE(SUM(page_views),0)::int FROM website_visits) AS total_page_views,
-      (SELECT COUNT(*)::int FROM website_visits WHERE last_seen_at > NOW()-INTERVAL '5 minutes') AS recent_browser_pages`);
-    res.json(result.rows[0]);
+      (SELECT COUNT(*)::int FROM website_visits WHERE last_seen_at > NOW()-INTERVAL '5 minutes') AS recent_browser_pages,
+      (SELECT COUNT(*)::int FROM platform_events WHERE event_type IN ('media_download','apk_download') AND created_at::date=CURRENT_DATE) AS downloads_today,
+      (SELECT COUNT(*)::int FROM platform_events WHERE event_type IN ('media_download','apk_download')) AS total_downloads,
+      (SELECT COUNT(*)::int FROM platform_events WHERE event_type='app_install' AND created_at::date=CURRENT_DATE) AS installs_today`);
+    const daily = await pool.query(`SELECT days.day::date AS day,
+      COALESCE(v.views,0)::int AS views,
+      COALESCE(v.visitors,0)::int AS visitors,
+      COALESCE(d.downloads,0)::int AS downloads,
+      COALESCE(d.installs,0)::int AS installs
+      FROM generate_series(CURRENT_DATE-29,CURRENT_DATE,INTERVAL '1 day') AS days(day)
+      LEFT JOIN (SELECT visit_date, SUM(page_views) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM website_visits WHERE visit_date >= CURRENT_DATE-29 GROUP BY visit_date) v ON v.visit_date=days.day::date
+      LEFT JOIN (SELECT created_at::date AS day, COUNT(*) FILTER (WHERE event_type IN ('media_download','apk_download')) AS downloads, COUNT(*) FILTER (WHERE event_type='app_install') AS installs FROM platform_events WHERE created_at >= CURRENT_DATE-29 GROUP BY created_at::date) d ON d.day=days.day::date
+      ORDER BY days.day`);
+    res.json({ ...totals.rows[0], daily: daily.rows });
   } catch(error){next(error);}
 });
 app.get('/api/admin/verify', adminOnly, (_req, res) => res.json({ admin: true }));

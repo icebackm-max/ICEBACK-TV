@@ -5,6 +5,7 @@
     visitorId = (crypto.randomUUID ? crypto.randomUUID() : 'v-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
     localStorage.setItem(key, visitorId);
   }
+  window.icebackTrackEvent = (eventType, label = '') => fetch('/api/analytics/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visitorId, eventType, label, page: location.pathname || '/' }), keepalive: true }).catch(() => {});
   // Do not count visits to the private admin control room.
   if (!location.pathname.startsWith('/admin')) {
     fetch('/api/community/visit', {

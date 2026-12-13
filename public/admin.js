@@ -19,6 +19,12 @@ async function refresh() {
     $('#visitor-today').textContent = Number(visitorStats.visitors_today).toLocaleString();
     $('#visitor-pageviews').textContent = Number(visitorStats.total_page_views).toLocaleString();
     $('#visitor-recent').textContent = Number(visitorStats.recent_browser_pages).toLocaleString();
+    $('#downloads-today').textContent = Number(visitorStats.downloads_today || 0).toLocaleString();
+    $('#downloads-total').textContent = Number(visitorStats.total_downloads || 0).toLocaleString();
+    $('#installs-today').textContent = Number(visitorStats.installs_today || 0).toLocaleString();
+    $('#unique-today').textContent = Number(visitorStats.visitors_today || 0).toLocaleString();
+    $('#analytics-history').innerHTML = (visitorStats.daily || []).slice().reverse().map(day => '<tr><td>' + new Date(day.day).toLocaleDateString() + '</td><td>' + Number(day.visitors).toLocaleString() + '</td><td>' + Number(day.views).toLocaleString() + '</td><td>' + Number(day.downloads).toLocaleString() + '</td><td>' + Number(day.installs).toLocaleString() + '</td></tr>').join('') || '<tr><td colspan="5">No analytics recorded yet.</td></tr>';
+    fetch('/api/sports/provider-status').then(r => r.json()).then(s => { const el=$('#football-key-status'); el.textContent=s.configured ? 'Football data API: configured ✓ (API key stays private on the server).' : 'Football data API: not configured. Add FOOTBALL_API_KEY in Render → Environment to enable real fixtures, live scores and team search.'; el.className='admin-message'; }).catch(() => { $('#football-key-status').textContent='Could not check football data API status.'; });
     $('#total-keys').textContent = stats.total_keys;
     $('#active-keys').textContent = stats.active_keys;
     $('#inactive-keys').textContent = stats.inactive_keys;
