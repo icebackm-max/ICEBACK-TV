@@ -143,6 +143,18 @@ app.get('/api/discovery/movies', movieDiscoveryLimiter, async (req, res) => {
   }
 });
 
+const freeMusicCache = new Map();
+let musicBrainzNextRequestAt = 0;
+let musicBrainzQueue = Promise.resolve();
+async function waitForMusicBrainzSlot() {
+  const run = musicBrainzQueue.then(async () => {
+    const delay = Math.max(0, musicBrainzNextRequestAt - Date.now());
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    musicBrainzNextRequestAt = Date.now() + 1100;
+  });
+  musicBrainzQueue = run.catch(() => {});
+  return run;
+}
 let spotifyTokenCache = { token: null, expiresAt: 0 };
 const discoveryLimiter = rateLimit({ windowMs: 60_000, limit: 25, standardHeaders: 'draft-7', legacyHeaders: false });
 app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
@@ -154,7 +166,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   if (!['all', 'video', 'music'].includes(type)) return res.status(400).json({ error: 'Choose all, video or music.' });
 
   const results = [];
-  const providers = { youtube: { configured: Boolean(process.env.YOUTUBE_API_KEY), error: null }, spotify: { configured: Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET), error: null } };
+  const providers = { youtube: { configured: Boolean(process.env.YOUTUBE_API_KEY), error: null }, spotify: { configured: Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET), error: null }, musicbrainz: { configured: true, error: null }, itunes: { configured: true, error: null } };
 
   const jobs = [];
   if (type !== 'music' && process.env.YOUTUBE_API_KEY) {
@@ -172,6 +184,66 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
       }
     })().catch(error => { providers.youtube.error = error.message; }));
   }
+  if (type !== 'video') {
+    jobs.push((async () => {
+      try {
+        const cached = freeMusicCache.get('musicbrainz:' + q.toLowerCase());
+        let data = cached && cached.expiresAt > Date.now() ? cached.data : null;
+        if (!data) {
+          await waitForMusicBrainzSlot();
+          const params = new URLSearchParams({ query: q, fmt: 'json', limit: '8' });
+          const response = await fetch('https://musicbrainz.org/ws/2/release-group/?' + params, {
+            headers: { Accept: 'application/json', 'User-Agent': 'ICEBACK-TV/2.1 (https://iceback-tv.onrender.com; contact: icebackmaster@gmail.com)' },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!response.ok) throw new Error('MusicBrainz returned HTTP ' + response.status);
+          data = await response.json();
+          freeMusicCache.set('musicbrainz:' + q.toLowerCase(), { data, expiresAt: Date.now() + 15 * 60 * 1000 });
+        }
+        for (const item of data['release-groups'] || []) {
+          if (!item.id) continue;
+          const artist = (item['artist-credit'] || []).map(part => typeof part === 'string' ? part : (part.name || part.artist?.name || '')).join('');
+          const title = item.title || 'Untitled release';
+          const releaseDate = item['first-release-date'] || '';
+          const image = 'https://coverartarchive.org/release-group/' + encodeURIComponent(item.id) + '/front-250';
+          results.push({
+            provider: 'MusicBrainz', kind: 'album', id: item.id, title, creator: artist,
+            releaseDate, description: 'Music release metadata from MusicBrainz.',
+            image, url: 'https://musicbrainz.org/release-group/' + encodeURIComponent(item.id), embedUrl: null
+          });
+        }
+      } catch (error) { providers.musicbrainz.error = 'MusicBrainz catalogue is temporarily unavailable.'; }
+    })());
+    jobs.push((async () => {
+      try {
+        const cacheKey = 'itunes:' + q.toLowerCase() + ':' + (regionCode || 'US');
+        const cached = freeMusicCache.get(cacheKey);
+        let data = cached && cached.expiresAt > Date.now() ? cached.data : null;
+        if (!data) {
+          const params = new URLSearchParams({ term: q, media: 'music', entity: 'song', limit: '12', country: regionCode || 'US' });
+          const response = await fetch('https://itunes.apple.com/search?' + params, {
+            headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000)
+          });
+          if (!response.ok) throw new Error('iTunes Search returned HTTP ' + response.status);
+          data = await response.json();
+          freeMusicCache.set(cacheKey, { data, expiresAt: Date.now() + 10 * 60 * 1000 });
+        }
+        for (const item of data.results || []) {
+          if (!item.trackId) continue;
+          results.push({
+            provider: 'Apple iTunes', kind: 'track', id: String(item.trackId),
+            title: item.trackName || 'Untitled track', creator: item.artistName || '',
+            description: item.collectionName || '', releaseDate: item.releaseDate || '',
+            image: (item.artworkUrl100 || item.artworkUrl60 || '').replace(/\\d+x\\d+bb\\./, '600x600bb.'),
+            url: item.trackViewUrl || item.collectionViewUrl || 'https://music.apple.com/',
+            embedUrl: null, previewUrl: item.previewUrl || null,
+            durationMs: item.trackTimeMillis || null
+          });
+        }
+      } catch (error) { providers.itunes.error = 'Apple music catalogue is temporarily unavailable.'; }
+    })());
+  }
+
   if (type !== 'video' && process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) {
     jobs.push((async () => {
       if (!spotifyTokenCache.token || Date.now() >= spotifyTokenCache.expiresAt) {
@@ -204,7 +276,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   await Promise.all(jobs);
   results.sort((a, b) => (a.provider === 'YouTube' ? 0 : 1) - (b.provider === 'YouTube' ? 0 : 1));
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-  res.json({ query: q, regionCode: regionCode || 'WORLDWIDE', results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
+  res.json({ query: q, regionCode: regionCode || 'WORLDWIDE', results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Free music discovery uses MusicBrainz and Apple iTunes automatically. Add YOUTUBE_API_KEY or optional Spotify credentials only for those extra providers.' });
 });
 
 const channelDiscoveryCache = new Map();
