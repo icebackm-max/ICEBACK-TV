@@ -110,6 +110,17 @@ The server caches football results to reduce API usage. Live results refresh abo
 
 Football fixture data provides scores and match status; it does not grant video broadcast rights or include live match streams. To show a live video, add a broadcaster-authorised HTTPS HLS (.m3u8) or MP4 stream under **Admin → TV channel manager**, set its category to **Sports**, and publish it. Do not add pirated links or streams you are not authorised to distribute.
 
+### Free official football videos and live destinations
+
+The Sports Centre includes a free video-discovery layer:
+- Reads recent uploads from verified FIFA, UEFA and Premier League YouTube channel RSS feeds. The videos are embedded from YouTube's privacy-enhanced player and link back to the publisher.
+- Categorises available uploads as highlights, goal clips or replays based on the publisher's title. It does not claim that every match or goal will be published.
+- Shows official live destinations such as FIFA+ and the FIFA/UEFA YouTube live tabs. These are outbound links, not ICEBACK-hosted streams; the rights holder decides which matches are live, free and available in each territory.
+- Optionally supports ScoreBat's **Free Feed** using `SCOREBAT_API_TOKEN`. Create a free ScoreBat developer account and use the token from its Access page. The free feed contains selected older matches (at least seven days old); the current team/competition feeds and live-stream endpoint are paid features. The API token is kept server-side in Render and never sent to the browser.
+- Do not add unauthorised match streams, scrape protected player URLs, download or rehost publisher videos, or bypass regional restrictions.
+
+Add `SCOREBAT_API_TOKEN` to Render only if you want the optional ScoreBat free archive feed. It is not required for the verified YouTube RSS feeds or the official live-destination links. YouTube uploads are cached for five minutes to reduce requests.
+
 ### Admin analytics
 
 The protected admin dashboard records anonymous browser visits, page views, media/APK download starts, and accepted PWA installation prompts. It displays daily totals and a 30-day history. Download counts represent starts/clicks, not confirmed completed transfers from third-party download hosts. Analytics do not identify named people.
