@@ -412,7 +412,7 @@ app.get('/api/sports/fixtures', sportsLimiter, async (req, res) => {
   if (!['live','upcoming','ended'].includes(status)) return res.status(400).json({ error: 'Status must be live, upcoming or ended.' });
   const team = req.query.team ? String(req.query.team) : '';
   const league = req.query.league ? String(req.query.league) : '';
-  if ((team && !/^\\d{1,10}$/.test(team)) || (league && !/^\\d{1,10}$/.test(league))) return res.status(400).json({ error: 'Team and league filters must be numeric IDs.' });
+  if ((team && !/^\d{1,10}$/.test(team)) || (league && !/^\d{1,10}$/.test(league))) return res.status(400).json({ error: 'Team and league filters must be numeric IDs.' });
   const now = new Date();
   const day = d => d.toISOString().slice(0,10);
   const from = new Date(now), to = new Date(now);
