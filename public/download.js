@@ -4,7 +4,8 @@ if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.se
   const apk=document.getElementById("apk-download");
   const details=document.getElementById("apk-details");
   const install=document.getElementById("install-pwa");
-  let installPrompt=null;\n  const visitorKey="iceback-visitor-id";let visitorId=localStorage.getItem(visitorKey);if(!visitorId){visitorId=crypto.randomUUID?crypto.randomUUID():"v-"+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem(visitorKey,visitorId);}window.icebackTrackEvent=(eventType,label="")=>fetch("/api/analytics/event",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({visitorId,eventType,label,page:location.pathname}),keepalive:true}).catch(()=>{});
+  let installPrompt=null;
+  const visitorKey="iceback-visitor-id";let visitorId=localStorage.getItem(visitorKey);if(!visitorId){visitorId=crypto.randomUUID?crypto.randomUUID():"v-"+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem(visitorKey,visitorId);}window.icebackTrackEvent=(eventType,label="")=>fetch("/api/analytics/event",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({visitorId,eventType,label,page:location.pathname}),keepalive:true}).catch(()=>{});
   window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;install.hidden=false;});
   install.addEventListener("click",async()=>{
     if(installPrompt){installPrompt.prompt();const choice=await installPrompt.userChoice;if(choice?.outcome==="accepted")window.icebackTrackEvent?.("app_install","PWA install");installPrompt=null;return;}
