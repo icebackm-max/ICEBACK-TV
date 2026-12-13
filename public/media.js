@@ -12,7 +12,8 @@ function card(item){const img=item.image?'<img loading="lazy" src="'+esc(item.im
 
 function discoveryCard(item,index){
   const image=item.image?'<img loading="lazy" src="'+esc(item.image)+'" alt="">':'<span>'+(item.provider==='Spotify'?'♫':'▶')+'</span>';
-  return '<article class="media-card discovery-card"><div class="media-art">'+image+'<span class="provider-tag '+(item.provider==='Spotify'?'spotify-tag':'youtube-tag')+'">'+esc(item.provider)+'</span></div><div class="media-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.creator||item.kind)+'</p><div class="media-meta"><span>'+esc(item.kind)+'</span><span>'+esc(item.provider)+'</span></div><div class="media-card-actions"><button class="primary-btn" data-discovery-open="'+index+'">'+(item.embedUrl?'Play / Preview':'Open')+'</button><a class="outline-btn" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></div></div></article>';
+  const date=item.releaseDate?'Released '+item.releaseDate:item.publishedAt?'Published '+new Date(item.publishedAt).toLocaleString():'';
+  return '<article class="media-card discovery-card"><div class="media-art">'+image+'<span class="provider-tag '+(item.provider==='Spotify'?'spotify-tag':'youtube-tag')+'">'+esc(item.provider)+'</span></div><div class="media-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.creator||item.kind)+'</p><div class="media-meta"><span>'+esc(item.kind)+'</span><span>'+esc(item.provider)+'</span></div>'+(date?'<p class="media-date">'+esc(date)+'</p>':'')+'<div class="media-card-actions"><button class="primary-btn" data-discovery-open="'+index+'">'+(item.embedUrl?'Play / Preview':'Details / Source')+'</button><a class="outline-btn" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></div></div></article>';
 }
 async function search(q,type){
   if(!q.trim())return;
@@ -27,6 +28,16 @@ async function search(q,type){
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Search is temporarily unavailable.');
     state.discovery=data.results||[];
+    let movieProviderMessage='';
+    if(selected!=='music'){
+      try{
+        const movieResponse=await fetch('/api/discovery/movies?q='+encodeURIComponent(q.trim()),{headers:{Accept:'application/json'}});
+        const movieData=await movieResponse.json();
+        if(movieResponse.ok) state.discovery.push(...(movieData.results||[]));
+        else movieProviderMessage=movieData.error||'Movie catalogue is temporarily unavailable.';
+        if(movieData.configured===false) movieProviderMessage=movieData.message||'Movie catalogue setup is required.';
+      }catch(_){movieProviderMessage='Movie catalogue is temporarily unavailable.';}
+    }
     const archiveTypes=selected==='all'?['movies','audio']:[selected==='music'?'audio':'movies'];
     let archiveItems=[];
     for(const archiveType of archiveTypes){
@@ -39,14 +50,15 @@ async function search(q,type){
     state.items=archiveItems;
     const providerMessage=data.message||[
       data.providers?.youtube?.error?'YouTube: '+data.providers.youtube.error:'',
-      data.providers?.spotify?.error?'Spotify: '+data.providers.spotify.error:''
+      data.providers?.spotify?.error?'Spotify: '+data.providers.spotify.error:'',
+      movieProviderMessage
     ].filter(Boolean).join(' · ');
     if(providerMessage){$('#provider-status').textContent=providerMessage;$('#provider-status').hidden=false;}
     const providerHtml=state.discovery.map(discoveryCard).join('');
     const archiveHtml=archiveItems.length?'<div class="result-group-title">OPEN-LICENSED MEDIA</div>'+archiveItems.map(card).join(''):'';
     $('#results').innerHTML=(providerHtml?'<div class="result-group-title">VIDEO & MUSIC DISCOVERY</div>'+providerHtml:'')+archiveHtml;
     if(!providerHtml&&!archiveHtml){const fallback=['African movies','action movie trailers','Zimbabwe music videos','gospel songs','football highlights','popular comedy videos'];$('#results').innerHTML='<div class="empty-state"><span>✦</span><b>No exact match found.</b><p>Try one of these related searches instead:</p><div class="suggestion-list">'+fallback.map(x=>'<button type="button" class="outline-btn" data-suggestion="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div></div>';}
-    $('#result-count').textContent=state.discovery.length+' video/music results · '+archiveItems.length+' open media results';
+    $('#result-count').textContent=state.discovery.length+' movie/video/music results · '+archiveItems.length+' open media results';
     $('#result-eyebrow').textContent='UNIVERSAL DISCOVERY';
   }catch(error){
     empty('Search could not finish',error.message);

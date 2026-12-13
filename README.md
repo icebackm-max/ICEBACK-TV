@@ -124,3 +124,8 @@ Add `SCOREBAT_API_TOKEN` to Render only if you want the optional ScoreBat free a
 ### Admin analytics
 
 The protected admin dashboard records anonymous browser visits, page views, media/APK download starts, and accepted PWA installation prompts. It displays daily totals and a 30-day history. Download counts represent starts/clicks, not confirmed completed transfers from third-party download hosts. Analytics do not identify named people.
+
+
+## Movie and series catalogue metadata
+
+The universal search can also show movie and series catalogue results, posters, release dates and descriptions from TMDB. Create a TMDB API key in your TMDB account settings and add it to the Render web service as `TMDB_API_KEY`. Keep the key server-side. The catalogue provides discovery metadata and source links; it does not provide movie playback rights or direct movie downloads. Playback and downloads remain available only through authorised providers or media with a verifiable open licence.
