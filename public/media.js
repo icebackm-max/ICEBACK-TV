@@ -24,7 +24,8 @@ async function search(q,type){
   $('#provider-status').hidden=true;
   empty('Searching everywhere…','Looking for videos, songs, artists, channels and playlists.');
   try{
-    const response=await fetch('/api/discovery/search?q='+encodeURIComponent(q.trim())+'&type='+encodeURIComponent(selected),{headers:{Accept:'application/json'}});
+    const region=$('#search-country')?.value||'';
+    const response=await fetch('/api/discovery/search?q='+encodeURIComponent(q.trim())+'&type='+encodeURIComponent(selected)+'&regionCode='+encodeURIComponent(region),{headers:{Accept:'application/json'}});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Search is temporarily unavailable.');
     state.discovery=data.results||[];
@@ -65,9 +66,29 @@ async function search(q,type){
     $('#result-count').textContent='Search unavailable';
   }
 }
-function openDiscovery(index){
+async function openDiscovery(index){
   const item=state.discovery[Number(index)];
   if(!item)return;
+  if(item.provider==='YouTube'&&item.kind==='channel'){
+    $('#dialog-title').textContent=item.title;$('#dialog-type').textContent='YOUTUBE CHANNEL';
+    $('#dialog-description').textContent=item.description||'Latest videos from this creator.';
+    $('#license-note').textContent='Videos play through the official YouTube player. Availability is controlled by YouTube.';
+    $('#quality-select').innerHTML='<option>Original YouTube quality controls</option>';
+    $('#file-size').textContent='Channel videos';$('#download-button').disabled=true;
+    $('#download-button').textContent='Downloads depend on creator permissions';
+    $('#source-link').href=item.url;$('#source-link').textContent='Open original channel ↗';
+    $('#player-wrap').innerHTML='<div class="empty-state"><b>Loading channel videos…</b><p>Getting recent public uploads.</p></div>';
+    $('#media-dialog').showModal();
+    try{
+      const response=await fetch('/api/discovery/channel/'+encodeURIComponent(item.id),{headers:{Accept:'application/json'}});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||'Channel could not load.');
+      $('#dialog-title').textContent=data.channel?.title||item.title;
+      $('#dialog-description').textContent=data.channel?.description||item.description||'';
+      $('#player-wrap').innerHTML=(data.results||[]).map((video,i)=>'<article class="media-card channel-video-card"><div class="media-art">'+(video.image?'<img loading="lazy" src="'+esc(video.image)+'" alt="">':'▶')+'</div><div class="media-card-body"><h3>'+esc(video.title)+'</h3><p>'+esc(video.publishedAt?new Date(video.publishedAt).toLocaleString():video.creator)+'</p><button class="primary-btn" data-channel-video="'+i+'">Play video</button></div></article>').join('')||'<div class="empty-state"><b>No public uploads found.</b></div>';
+      state.channelVideos=data.results||[];
+    }catch(error){$('#player-wrap').innerHTML='<div class="empty-state"><b>Could not load this channel</b><p>'+esc(error.message)+'</p></div>';}
+    return;
+  }
   $('#dialog-title').textContent=item.title;
   $('#dialog-type').textContent=item.provider.toUpperCase()+' · '+item.kind.toUpperCase();
   $('#dialog-description').textContent=[item.creator,item.description].filter(Boolean).join(' · ');
@@ -85,7 +106,7 @@ function openDiscovery(index){
 async function details(id){const item=state.items.find(x=>x.identifier===id)||state.saved.find(x=>x.identifier===id);if(!item)return;$('#dialog-title').textContent=item.title;$('#dialog-type').textContent=item.type==='audio'?'MUSIC & AUDIO':'MOVIE / VIDEO';$('#dialog-description').textContent=item.description.slice(0,500)||'Open media item from the Internet Archive.';$('#player-wrap').innerHTML='<div class="empty-state"><p>Loading available files and licence…</p></div>';$('#quality-select').innerHTML='';$('#file-size').textContent='Checking';$('#download-button').disabled=true;$('#source-link').href='https://archive.org/details/'+encodeURIComponent(id);$('#media-dialog').showModal();try{const r=await fetch('https://archive.org/metadata/'+encodeURIComponent(id));const meta=await r.json();const m=meta.metadata||{};const licence=m.licenseurl||item.license||'';const permitted=openLicense(licence);const files=(meta.files||[]).filter(f=>{const n=(f.name||'').toLowerCase();return item.type==='audio'?/\.(mp3|ogg|flac|m4a|wav)$/.test(n):/\.(mp4|webm|ogv|m4v)$/.test(n)}).filter(f=>Number(f.size)>0).sort((a,b)=>Number(a.size)-Number(b.size));state.active={...item,licence,permitted};state.files=files;$('#license-note').textContent=permitted?'Licence listed: '+licence+'. Follow attribution and share-alike terms where applicable.':'This item does not expose a licence we can verify as downloadable. You can view the source page, but ICEBACK will not offer a direct download.';$('#download-button').disabled=!permitted||!files.length;$('#download-button').textContent=permitted?'Download ↓':'Download unavailable';if(!files.length){$('#player-wrap').innerHTML='<p class="muted">No supported MP4 or audio file was found for this item.</p>';return}$('#quality-select').innerHTML=files.map((f,i)=>'<option value="'+i+'">'+esc(f.name.split('/').pop())+' · '+size(f.size)+'</option>').join('');$('#quality-select').value=String(state.dataSaver?0:files.length-1);renderPlayer();}catch(e){$('#player-wrap').innerHTML='<p class="muted">Could not inspect this item. Open its original source page to check available formats.</p>';$('#license-note').textContent=e.message}}
 function renderPlayer(){if(!state.active||!state.files.length)return;const f=state.files[Number($('#quality-select').value)||0];const url='https://archive.org/download/'+encodeURIComponent(state.active.identifier)+'/'+f.name.split('/').map(encodeURIComponent).join('/');$('#file-size').textContent=size(f.size);$('#player-wrap').innerHTML=state.active.type==='audio'?'<audio controls preload="none" src="'+url+'"></audio>':'<video controls playsinline preload="metadata" src="'+url+'"></video>';$('#download-button').dataset.url=url;$('#download-button').dataset.name=f.name.split('/').pop()}
 $('#quality-select').addEventListener('change',renderPlayer);
-$('#download-button').addEventListener('click',()=>{if(!state.active?.permitted)return;window.icebackTrackEvent?.('media_download',state.active.title);const url=$('#download-button').dataset.url;if(!url)return;const a=document.createElement('a');a.href=url;a.download=$('#download-button').dataset.name||'iceback-media';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();state.downloads.unshift({title:state.active.title,url,at:Date.now(),size:$('#file-size').textContent});state.downloads=state.downloads.slice(0,100);localStorage.setItem('iceback-downloads',JSON.stringify(state.downloads));counts()});
+$('#download-button').addEventListener('click',()=>{if(!state.active?.permitted)return;window.icebackTrackEvent?.('media_download',state.active.title);const url=$('#download-button').dataset.url;if(!url)return;const fileName=$('#download-button').dataset.name||'iceback-media';const ext=(fileName.split('.').pop()||'').toLowerCase();const mimeMap={mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',ogg:'audio/ogg',flac:'audio/flac',m4a:'audio/mp4',wav:'audio/wav',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'};if(window.ICEBACK?.downloadMedia){window.ICEBACK.downloadMedia(url,fileName,mimeMap[ext]||'application/octet-stream');}else{const a=document.createElement('a');a.href=url;a.download=fileName;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();}state.downloads.unshift({title:state.active.title,url,at:Date.now(),size:$('#file-size').textContent});state.downloads=state.downloads.slice(0,100);localStorage.setItem('iceback-downloads',JSON.stringify(state.downloads));counts()});
 $('#results').addEventListener('click',e=>{const suggestion=e.target.closest('[data-suggestion]');if(suggestion){$('#search-input').value=suggestion.dataset.suggestion;search(suggestion.dataset.suggestion,$('#media-type').value);return;}const discovery=e.target.closest('[data-discovery-open]');if(discovery){openDiscovery(discovery.dataset.discoveryOpen);return;}const open=e.target.closest('[data-open]');const save=e.target.closest('[data-save]');if(open)details(open.dataset.open);if(save){const item=state.items.find(x=>x.identifier===save.dataset.save);if(item&&!state.saved.some(x=>x.identifier===item.identifier)){state.saved.unshift(item);localStorage.setItem('iceback-saved',JSON.stringify(state.saved));save.textContent='✓ Saved'}}});
 $('#search-panel').addEventListener('submit',e=>{e.preventDefault();search($('#search-input').value,$('#media-type').value)});
 $$('[data-query]').forEach(b=>b.addEventListener('click',()=>{$('#search-input').value=b.dataset.query;search(b.dataset.query,$('#media-type').value)}));
