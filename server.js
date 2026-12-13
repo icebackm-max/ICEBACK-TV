@@ -422,17 +422,19 @@ app.get('/api/sports/videos', sportsLimiter, async (req, res) => {
   const cacheKey = 'football-videos:' + category;
   const cached = sportsVideoCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return res.json(cached.data);
-  const [youtubeResults, scorebatResult] = await Promise.allSettled([
-    Promise.all(OFFICIAL_FOOTBALL_CHANNELS.map(fetchOfficialYoutubeFeed)),
-    fetchScoreBatFreeFeed()
+  const [youtubeResults, scorebatResult] = await Promise.all([
+    Promise.allSettled(OFFICIAL_FOOTBALL_CHANNELS.map(fetchOfficialYoutubeFeed)),
+    fetchScoreBatFreeFeed().then(value => ({ status: 'fulfilled', value })).catch(reason => ({ status: 'rejected', reason }))
   ]);
   const videos = [];
   const sources = [];
   const errors = [];
-  if (youtubeResults.status === 'fulfilled') {
-    for (const items of youtubeResults.value) videos.push(...items);
-    sources.push({ provider: 'YouTube RSS', configured: true, publishers: OFFICIAL_FOOTBALL_CHANNELS.map(item => item.name) });
-  } else errors.push('Some official YouTube feeds could not be loaded.');
+  const availablePublishers = [];
+  youtubeResults.forEach((result, index) => {
+    if (result.status === 'fulfilled') { videos.push(...result.value); availablePublishers.push(OFFICIAL_FOOTBALL_CHANNELS[index].name); }
+    else errors.push('Official YouTube feed unavailable for ' + OFFICIAL_FOOTBALL_CHANNELS[index].name + '.');
+  });
+  if (availablePublishers.length) sources.push({ provider: 'YouTube RSS', configured: true, publishers: availablePublishers });
   if (scorebatResult.status === 'fulfilled') {
     videos.push(...scorebatResult.value.videos);
     sources.push({ provider: 'ScoreBat Free Feed', configured: scorebatResult.value.configured, message: scorebatResult.value.message });
@@ -458,7 +460,6 @@ app.get('/api/sports/live-destinations', sportsLimiter, (_req, res) => {
       { name: 'FIFA+', description: 'Free live football from participating associations, selected matches and archive. Availability varies by country and competition.', url: 'https://www.fifa.com/en/watch', kind: 'Official free platform' },
       { name: 'FIFA official live streams', description: 'Open FIFA’s official live video tab to see broadcasts currently published on its channel.', url: 'https://www.youtube.com/@fifa/streams', kind: 'Official YouTube channel' },
       { name: 'UEFA official videos', description: 'Official UEFA highlights, match footage and selected live coverage.', url: 'https://www.youtube.com/@UEFA/streams', kind: 'Official YouTube channel' },
-      { name: 'SuperSport', description: 'Check the authorised broadcaster’s football coverage and regional availability. Some events require a subscription.', url: 'https://supersport.com/football', kind: 'Regional broadcaster' }
     ],
     note: 'ICEBACK does not relay or rehost these broadcasts. The official provider controls access, region restrictions and whether a match is free.'
   });
