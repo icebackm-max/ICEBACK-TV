@@ -10,6 +10,8 @@ const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 
 const app = express();
+// Render terminates TLS and forwards client IPs through its trusted proxy.
+app.set('trust proxy', 1);
 const port = Number(process.env.PORT || 3000);
 const production = process.env.NODE_ENV === 'production';
 if (!process.env.DATABASE_URL) console.warn('DATABASE_URL is not configured; database routes will be unavailable.');
