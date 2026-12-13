@@ -1,13 +1,60 @@
 const $ = (s) => document.querySelector(s);
 const dialog = $('#key-dialog');
+let welcomeSpoken = false;
+let welcomeAttempted = false;
+function chooseWelcomeVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  const preferred = voices.find(voice => /female|zira|samantha|victoria|karen|susan|ava|jenny|aria|natasha|sara|google uk english female|microsoft.*(zira|aria|jenny)/i.test(voice.name));
+  return preferred || voices.find(voice => /^en(-|_)/i.test(voice.lang)) || voices[0] || null;
+}
 function speakIcebackWelcome() {
-  if (!('speechSynthesis' in window)) { alert('Voice welcome is not supported by this browser.'); return; }
+  const note = $('#welcome-audio-note');
+  if (!('speechSynthesis' in window)) {
+    if (note) note.textContent = 'Voice playback is not supported in this browser.';
+    return;
+  }
   window.speechSynthesis.cancel();
-  const speech = new SpeechSynthesisUtterance('Welcome to ICEBACK TV. Your world of entertainment starts here. Discover movies, series, live channels and stories from Zimbabwe and around the world. Thank you for choosing ICEBACK TV. Sit back, relax and enjoy the show.');
-  speech.lang = 'en-US'; speech.rate = 0.94; speech.pitch = 1.02;
-  window.speechSynthesis.speak(speech);
+  const speech = new SpeechSynthesisUtterance('Welcome to ICEBACK TV! We are so happy you are here. Your world of entertainment starts right now. Discover amazing movies, exciting series, live television and unforgettable moments. Make yourself comfortable, and enjoy your ICEBACK TV experience. Welcome home!');
+  const voice = chooseWelcomeVoice();
+  if (voice) { speech.voice = voice; speech.lang = voice.lang || 'en-US'; }
+  else speech.lang = 'en-US';
+  speech.rate = 0.91;
+  speech.pitch = 1.16;
+  speech.volume = 1;
+  speech.onstart = () => {
+    welcomeSpoken = true;
+    if (note) note.textContent = '♫ Your ICEBACK welcome is playing';
+  };
+  speech.onend = () => {
+    if (note) note.textContent = 'Welcome to ICEBACK TV — enjoy your visit';
+  };
+  speech.onerror = () => {
+    if (note) note.textContent = 'Tap “Replay welcome voice” to hear your greeting';
+  };
+  try { window.speechSynthesis.speak(speech); }
+  catch (_) { if (note) note.textContent = 'Tap “Replay welcome voice” to enable sound'; }
 }
 $('#welcome-voice')?.addEventListener('click', speakIcebackWelcome);
+if ('speechSynthesis' in window) {
+  window.addEventListener('load', () => {
+    window.setTimeout(() => {
+      if (welcomeSpoken || welcomeAttempted) return;
+      welcomeAttempted = true;
+      speakIcebackWelcome();
+    }, 900);
+  }, { once: true });
+  const enableOnFirstGesture = () => {
+    if (!welcomeSpoken && !welcomeAttempted) {
+      welcomeAttempted = true;
+      speakIcebackWelcome();
+    }
+    window.removeEventListener('pointerdown', enableOnFirstGesture, true);
+    window.removeEventListener('keydown', enableOnFirstGesture, true);
+  };
+  window.addEventListener('pointerdown', enableOnFirstGesture, true);
+  window.addEventListener('keydown', enableOnFirstGesture, true);
+}
 const openDialog = () => dialog.showModal();
 $('#open-key').addEventListener('click', openDialog);
 $('#hero-key').addEventListener('click', openDialog);
