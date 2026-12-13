@@ -48,3 +48,23 @@
  .welcome-banner.visible{animation:none}
  .channel-card,.title-card,.channel-filters button{transition:none}
 }
+
+
+/* Premium ICEBACK TV gold home-stream call to action */
+#first-welcome .welcome-actions #go-home-channels{
+  min-height:58px;padding:0 30px;border:1px solid #f4d27a;
+  color:#17120a;background:linear-gradient(115deg,#fff0b5 0%,#e8bd55 42%,#c78b22 100%);
+  box-shadow:0 12px 34px rgba(220,170,65,.25),inset 0 1px rgba(255,255,255,.65);
+  font-weight:900;letter-spacing:.055em;text-transform:uppercase;
+  transition:transform .2s,box-shadow .2s,filter .2s
+}
+#first-welcome .welcome-actions #go-home-channels:hover{
+  transform:translateY(-3px);filter:brightness(1.06);
+  box-shadow:0 17px 42px rgba(220,170,65,.34),inset 0 1px rgba(255,255,255,.7)
+}
+#first-welcome .welcome-actions #go-home-channels:focus-visible{
+  outline:3px solid #fff0b5;outline-offset:4px
+}
+#first-welcome .welcome-kicker{color:#f0cf78}
+.welcome-screen{border-color:rgba(240,207,120,.48)}
+.welcome-screen span{color:#f6df9e}
