@@ -420,7 +420,7 @@ app.get('/api/sports/fixtures', sportsLimiter, async (req, res) => {
   if (status === 'ended') from.setUTCDate(from.getUTCDate() - 7);
   const params = status === 'live' ? { live: 'all', team, league, timezone: 'Africa/Harare' } : { from: day(from), to: day(to), team, league, timezone: 'Africa/Harare' };
   try {
-    const fixtures = await footballRequest('fixtures', params, status === 'live' ? 30000 : status === 'upcoming' ? 10 * 60 * 1000 : 5 * 60 * 1000);
+    const fixtures = await footballRequest('fixtures', params, status === 'live' ? 55000 : status === 'upcoming' ? 10 * 60 * 1000 : 5 * 60 * 1000);
     const liveCodes = new Set(['1H','HT','2H','ET','BT','P','LIVE']);
     const endedCodes = new Set(['FT','AET','PEN','AWD','WO']);
     const selected = fixtures.filter(f => {
