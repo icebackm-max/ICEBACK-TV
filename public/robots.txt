@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://iceback-tv.onrender.com/sitemap.xml
