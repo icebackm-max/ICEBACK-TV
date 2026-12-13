@@ -6,7 +6,11 @@
     {name:"Fossify Gallery",category:"Photos",icon:"▧",description:"Private photo and video gallery with basic editing tools.",package:"org.fossify.gallery",license:"GPL-3.0",source:"https://f-droid.org/en/packages/org.fossify.gallery/"},
     {name:"Breezy Weather",category:"Weather",icon:"☼",description:"Weather forecasts, alerts, air quality and useful widgets.",package:"org.breezyweather",license:"Open source",source:"https://f-droid.org/en/packages/org.breezyweather/"},
     {name:"Material Files",category:"Files",icon:"▤",description:"A clean file manager for browsing and organising files on your device.",package:"me.zhanghai.android.files",license:"GPL-3.0",source:"https://f-droid.org/en/packages/me.zhanghai.android.files/"},
-    {name:"F-Droid",category:"App stores",icon:"⬇",description:"Install a trusted catalogue of free and open-source Android applications and receive update notices.",package:"org.fdroid.fdroid",license:"GPL-3.0-or-later",source:"https://f-droid.org/en/packages/org.fdroid.fdroid/"}
+    {name:"F-Droid",category:"App stores",icon:"⬇",description:"Install a trusted catalogue of free and open-source Android applications and receive update notices.",package:"org.fdroid.fdroid",license:"GPL-3.0-or-later",source:"https://f-droid.org/en/packages/org.fdroid.fdroid/"},
+    {name:"Privacy Browser",category:"Browsers & privacy",icon:"◉",description:"A privacy-focused browser with controls that minimise data sent to websites.",package:"com.stoutner.privacybrowser.standard",license:"GPL-3.0-or-later",source:"https://f-droid.org/en/packages/com.stoutner.privacybrowser.standard/"},
+    {name:"FREE Browser",category:"Browsers & privacy",icon:"◎",description:"Open-source browser with ad blocking, cookie controls and per-site settings.",package:"org.woheller69.browser",license:"GPL-3.0",source:"https://f-droid.org/en/packages/org.woheller69.browser/"},
+    {name:"Wikipedia",category:"Education",icon:"W",description:"Read and search Wikipedia articles in hundreds of languages, including offline reading lists.",package:"org.wikipedia",license:"Apache-2.0",source:"https://f-droid.org/en/packages/org.wikipedia/"},
+    {name:"Shattered Pixel Dungeon",category:"Games",icon:"✦",description:"A challenging open-source roguelike dungeon-crawling game.",package:"com.shatteredpixel.shatteredpixeldungeon",license:"GPL-3.0",source:"https://f-droid.org/en/packages/com.shatteredpixel.shatteredpixeldungeon/"}
   ];
   const root = document.getElementById("apps-grid");
   if (!root) return;
