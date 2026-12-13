@@ -311,7 +311,7 @@ app.get('/api/tv-guide/channels/:id/schedule', sessionOnly, async (req, res) => 
   const channelId = String(req.params.id || '');
   if (!/^ch_[a-z0-9]+$/i.test(channelId)) return res.status(400).json({ error: 'Invalid TV Guide channel ID.' });
   const date = String(req.query.date || '');
-  if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: 'Date must use YYYY-MM-DD.' });
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Date must use YYYY-MM-DD.' });
   const timeZone = 'Africa/Harare';
   const query = new URLSearchParams({ tz: timeZone });
   if (date) query.set('date', date);
