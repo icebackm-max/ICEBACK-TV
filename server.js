@@ -43,6 +43,15 @@ app.use(express.json({ limit: '32kb' }));
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
+// Free launch: no paid access keys, payment orders, VIP plans or subscriptions.
+const FREE_LAUNCH_MODE = process.env.FREE_LAUNCH_MODE !== 'false';
+if (FREE_LAUNCH_MODE) {
+  app.use('/api/payments', (_req, res) => res.status(410).json({ error: 'ICEBACK TV is free during launch. Payments and subscriptions are disabled.' }));
+  app.use('/api/admin/payments', (_req, res) => res.status(410).json({ error: 'Payment administration is disabled during the free launch.' }));
+}
+require('./routes/watchmode')(app);
+
+
 const hash = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 const safeEqual = (a, b) => {
   const aa = Buffer.from(String(a || ''));
@@ -57,6 +66,10 @@ const adminOnly = (req, res, next) => {
   next();
 };
 const sessionOnly = async (req, res, next) => {
+  if (FREE_LAUNCH_MODE) {
+    req.entitlement = { id: null, status: 'active', expires_at: null };
+    return next();
+  }
   try {
     const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const payload = jwt.verify(token, process.env.SESSION_SECRET);
@@ -1283,6 +1296,7 @@ app.post('/api/admin/waitlist/:id/notified', adminOnly, async (req, res, next) =
   } catch (e) { next(e); }
 });
 app.post('/api/admin/keys', adminOnly, async (req, res, next) => {
+  if (FREE_LAUNCH_MODE) return res.status(410).json({ error: 'New VIP/access keys are disabled during the free launch.' });
   try {
     const label = String(req.body?.label || '').trim().slice(0, 100);
     const maxDevices = Number(req.body?.maxDevices ?? 2);
