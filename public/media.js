@@ -1,6 +1,15 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const state={items:[],discovery:[],downloads:JSON.parse(localStorage.getItem('iceback-downloads')||'[]'),saved:JSON.parse(localStorage.getItem('iceback-saved')||'[]'),active:null,files:[],dataSaver:localStorage.getItem('iceback-data-saver')!=='off'};
 const profile=JSON.parse(localStorage.getItem('iceback-profile')||'{"name":"Guest","bio":"","language":"English"}');
+const countrySelect=document.querySelector('#search-country');
+if(countrySelect){
+  const countryCodes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
+  const names=new Intl.DisplayNames(['en'],{type:'region'});
+  const options=countryCodes.map(code=>({code,name:names.of(code)||code})).sort((a,b)=>a.name.localeCompare(b.name));
+  countrySelect.innerHTML='<option value="">Worldwide</option>'+options.map(item=>'<option value="'+item.code+'">'+esc(item.name)+'</option>').join('');
+  countrySelect.value='ZW';
+}
+
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const size=n=>{n=Number(n||0);if(!n)return'Unknown size';const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(i>1?2:0)+' '+u[i]};
 const openLicense=v=>/publicdomain|zero\/1\.0|licenses\/by\/|licenses\/by-sa\//i.test(String(v||''));
