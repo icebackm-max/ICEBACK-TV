@@ -82,6 +82,12 @@ class MainActivity : Activity() {
 
     private inner class NativeDownloads {
         @JavascriptInterface
+        fun isNativeApp(): Boolean = true
+
+        @JavascriptInterface
+        fun automaticGallerySavingEnabled(): Boolean = true
+
+        @JavascriptInterface
         fun downloadMedia(url: String, fileName: String, mimeType: String) {
             runOnUiThread { queueMediaDownload(url, fileName, mimeType, null) }
         }
@@ -125,7 +131,7 @@ class MainActivity : Activity() {
             if (!cookie.isNullOrBlank()) request.addRequestHeader("Cookie", cookie)
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.enqueue(request)
-            Toast.makeText(this, "Download started. Saved to $folder", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Download started. ICEBACK will save supported media automatically to $folder", Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
             Toast.makeText(this, "Could not start download: " + (error.message ?: "unknown error"), Toast.LENGTH_LONG).show()
         }
