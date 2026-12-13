@@ -103,6 +103,46 @@ app.post('/api/assistant', assistantLimiter, async (req,res) => {
   }
 });
 
+// TMDB catalogue metadata: titles, posters, release dates and descriptions only.
+// Playback remains with licensed providers or open-licensed media sources.
+const movieDiscoveryLimiter = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false });
+const movieDiscoveryCache = new Map();
+app.get('/api/discovery/movies', movieDiscoveryLimiter, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  if (q.length < 2) return res.status(400).json({ error: 'Enter at least two characters to search movies.' });
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return res.json({ configured: false, results: [], message: 'Add TMDB_API_KEY in Render to show live movie and series metadata.' });
+  const cacheKey = q.toLowerCase();
+  const cached = movieDiscoveryCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return res.json({ configured: true, results: cached.results, cached: true });
+  try {
+    const params = new URLSearchParams({ query: q, include_adult: 'false', language: 'en-US', page: '1', api_key: apiKey });
+    const response = await fetch('https://api.themoviedb.org/3/search/multi?' + params, { signal: AbortSignal.timeout(10000) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return res.status(502).json({ error: 'Movie catalogue provider is unavailable. Check the TMDB key in Render.' });
+    const results = (payload.results || []).filter(item => item.media_type === 'movie' || item.media_type === 'tv').slice(0, 12).map(item => {
+      const releaseDate = item.release_date || item.first_air_date || '';
+      const kind = item.media_type === 'tv' ? 'series' : 'movie';
+      return {
+        provider: 'TMDB', kind, id: item.id,
+        title: item.title || item.name || 'Untitled',
+        creator: releaseDate ? releaseDate.slice(0, 4) : 'Release date not listed',
+        releaseDate,
+        description: item.overview || '',
+        image: item.poster_path ? 'https://image.tmdb.org/t/p/w342' + item.poster_path : '',
+        url: 'https://www.themoviedb.org/' + (kind === 'series' ? 'tv/' : 'movie/') + item.id,
+        embedUrl: null
+      };
+    });
+    movieDiscoveryCache.set(cacheKey, { results, expiresAt: Date.now() + 5 * 60 * 1000 });
+    if (movieDiscoveryCache.size > 250) for (const [key, value] of movieDiscoveryCache) if (value.expiresAt < Date.now()) movieDiscoveryCache.delete(key);
+    res.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+    res.json({ configured: true, results, cached: false });
+  } catch (error) {
+    res.status(502).json({ error: 'Movie catalogue search timed out. Please try again.' });
+  }
+});
+
 let spotifyTokenCache = { token: null, expiresAt: 0 };
 const discoveryLimiter = rateLimit({ windowMs: 60_000, limit: 25, standardHeaders: 'draft-7', legacyHeaders: false });
 app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
@@ -125,7 +165,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
         const kind = item.id?.kind?.replace('youtube#', '') || 'video';
         const id = item.id?.videoId || item.id?.channelId || item.id?.playlistId;
         if (!id) continue;
-        results.push({ provider: 'YouTube', kind, id, title: item.snippet?.title || 'Untitled', creator: item.snippet?.channelTitle || '', description: item.snippet?.description || '', image: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || '', url: kind === 'video' ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) : kind === 'channel' ? 'https://www.youtube.com/channel/' + encodeURIComponent(id) : 'https://www.youtube.com/playlist?list=' + encodeURIComponent(id), embedUrl: kind === 'video' ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) : null });
+        results.push({ provider: 'YouTube', kind, id, title: item.snippet?.title || 'Untitled', creator: item.snippet?.channelTitle || '', description: item.snippet?.description || '', publishedAt: item.snippet?.publishedAt || null, image: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || '', url: kind === 'video' ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) : kind === 'channel' ? 'https://www.youtube.com/channel/' + encodeURIComponent(id) : 'https://www.youtube.com/playlist?list=' + encodeURIComponent(id), embedUrl: kind === 'video' ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) : null });
       }
     })().catch(error => { providers.youtube.error = error.message; }));
   }
