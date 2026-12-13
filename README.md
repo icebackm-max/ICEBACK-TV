@@ -129,3 +129,12 @@ The protected admin dashboard records anonymous browser visits, page views, medi
 ## Movie and series catalogue metadata
 
 The universal search can also show movie and series catalogue results, posters, release dates and descriptions from TMDB. Create a TMDB API key in your TMDB account settings and add it to the Render web service as `TMDB_API_KEY`. Keep the key server-side. The catalogue provides discovery metadata and source links; it does not provide movie playback rights or direct movie downloads. Playback and downloads remain available only through authorised providers or media with a verifiable open licence.
+
+## ICEBACK Cinema and video discovery
+
+- Open `/movies.html` for the cinematic movie and series discovery experience.
+- Movie search uses the Internet Archive public catalogue. ICEBACK inspects each selected item's metadata and enables playback/download only when it finds a recognised open licence (public domain, CC0, CC BY or CC BY-SA) and a supported video file. Licence notices and attribution/share-alike terms still apply.
+- Series search and episode guides use TVmaze's public metadata API. TVmaze does not provide episode video streams.
+- The existing home search now requests YouTube **videos only** (not channel or playlist results). YouTube playback remains in the official privacy-enhanced YouTube player. ICEBACK does not download or re-host YouTube videos.
+- The movie discovery page does not require a new Render secret. It is a catalogue of legally reusable open media, not a replacement for licensed commercial streaming catalogues.
+- To offer commercial movies or current live football broadcasts inside ICEBACK, the administrator must obtain distribution rights and enter the authorised HTTPS playback URL in the protected Content Centre / sports channel manager. A poster, fixture, TV guide listing or third-party link is not a playable stream.
