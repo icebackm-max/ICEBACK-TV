@@ -144,6 +144,13 @@ app.get('/api/discovery/movies', movieDiscoveryLimiter, async (req, res) => {
 });
 
 const freeMusicCache = new Map();
+function cacheFreeMusic(key, data, ttlMs) {
+  freeMusicCache.set(key, { data, expiresAt: Date.now() + ttlMs });
+  if (freeMusicCache.size > 400) {
+    for (const [entryKey, entry] of freeMusicCache) if (entry.expiresAt <= Date.now()) freeMusicCache.delete(entryKey);
+    while (freeMusicCache.size > 400) freeMusicCache.delete(freeMusicCache.keys().next().value);
+  }
+}
 let musicBrainzNextRequestAt = 0;
 let musicBrainzQueue = Promise.resolve();
 async function waitForMusicBrainzSlot() {
@@ -198,11 +205,11 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
           });
           if (!response.ok) throw new Error('MusicBrainz returned HTTP ' + response.status);
           data = await response.json();
-          freeMusicCache.set('musicbrainz:' + q.toLowerCase(), { data, expiresAt: Date.now() + 15 * 60 * 1000 });
+          cacheFreeMusic('musicbrainz:' + q.toLowerCase(), data, 15 * 60 * 1000);
         }
         for (const item of data['release-groups'] || []) {
           if (!item.id) continue;
-          const artist = (item['artist-credit'] || []).map(part => typeof part === 'string' ? part : (part.name || part.artist?.name || '')).join('');
+          const artist = (item['artist-credit'] || []).map(part => typeof part === 'string' ? part : (part.name || part.artist?.name || '') + (part.joinphrase || '')).join('');
           const title = item.title || 'Untitled release';
           const releaseDate = item['first-release-date'] || '';
           const image = 'https://coverartarchive.org/release-group/' + encodeURIComponent(item.id) + '/front-250';
@@ -226,7 +233,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
           });
           if (!response.ok) throw new Error('iTunes Search returned HTTP ' + response.status);
           data = await response.json();
-          freeMusicCache.set(cacheKey, { data, expiresAt: Date.now() + 10 * 60 * 1000 });
+          cacheFreeMusic(cacheKey, data, 10 * 60 * 1000);
         }
         for (const item of data.results || []) {
           if (!item.trackId) continue;
@@ -234,7 +241,7 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
             provider: 'Apple iTunes', kind: 'track', id: String(item.trackId),
             title: item.trackName || 'Untitled track', creator: item.artistName || '',
             description: item.collectionName || '', releaseDate: item.releaseDate || '',
-            image: (item.artworkUrl100 || item.artworkUrl60 || '').replace(/\\d+x\\d+bb\\./, '600x600bb.'),
+            image: (item.artworkUrl100 || item.artworkUrl60 || '').replace(/\d+x\d+bb\./, '600x600bb.'),
             url: item.trackViewUrl || item.collectionViewUrl || 'https://music.apple.com/',
             embedUrl: null, previewUrl: item.previewUrl || null,
             durationMs: item.trackTimeMillis || null
