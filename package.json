@@ -9,7 +9,8 @@
     "dev": "node --watch server.js",
     "migrate": "node scripts/migrate.js",
     "check": "node --check server.js && node --check --input-type=module < public/auth.js && node --check public/media.js && node --check public/sports.js && node --check public/apps-store.js && node --check public/download.js && node --check public/app.js && node --check public/admin.js && node --check public/watch.js && node --check public/streamers.js && node --check public/payments.js && node --check public/creators.js && node --check public/visitor.js && node --check public/assistant.js",
-    "reminders": "node scripts/queue-expiry-reminders.js"
+    "reminders": "node scripts/queue-expiry-reminders.js",
+    "prestart": "npm run migrate"
   },
   "engines": {
     "node": ">=20"
