@@ -32,7 +32,7 @@ app.use(helmet({ contentSecurityPolicy: {
     fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
     imgSrc: ["'self'", 'data:', 'https:'],
     mediaSrc: ["'self'", 'https:'],
-    frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://open.spotify.com'],
+    frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.scorebat.com', 'https://open.spotify.com'],
     connectSrc: ["'self'", 'https://archive.org', 'https://*.archive.org', 'https://ep-morning-dew-bjhw24ov.neonauth.c-3.eu-west-2.aws.neon.tech'],
     frameAncestors: ["'none'"]
   }
@@ -347,6 +347,123 @@ function sendTVGuideError(res, error) {
 }
 
 const sportsLimiter = rateLimit({ windowMs: 60000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false });
+// Free football video discovery. YouTube RSS feeds are read from verified rights-holder channels;
+// ScoreBat's optional free-feed endpoint supplies older official-source match videos.
+// Neither source grants ICEBACK any broadcast rights; playback remains with the publisher.
+const sportsVideoCache = new Map();
+const OFFICIAL_FOOTBALL_CHANNELS = [
+  { name: 'FIFA', channelId: 'UCpcTrCXblq78GZrTUTLWeBw', channelUrl: 'https://www.youtube.com/@fifa', region: 'World football' },
+  { name: 'UEFA', channelId: 'UCyGa1YEx9ST66rYrJTGIKOw', channelUrl: 'https://www.youtube.com/@UEFA', region: 'European competitions' },
+  { name: 'Premier League', channelId: 'UCG5qGWdu8nIRZqJ_GgDwQ-w', channelUrl: 'https://www.youtube.com/@premierleague', region: 'English football' }
+];
+const xmlDecode = value => String(value || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").trim();
+function xmlTag(entry, tag) {
+  const match = entry.match(new RegExp('<' + tag.replace(':', '\\:') + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + tag.replace(':', '\\:') + '>','i'));
+  return match ? xmlDecode(match[1]) : '';
+}
+function footballVideoCategory(title) {
+  const value = String(title || '').toLowerCase();
+  if (/\b(full match|full game|match replay|full replay|replay)\b/.test(value)) return 'replays';
+  if (/\b(goals?|goal compilation|every goal|all goals)\b/.test(value)) return 'goals';
+  if (/\b(highlights?|extended highlights|matchday review|match recap)\b/.test(value)) return 'highlights';
+  return 'other';
+}
+async function fetchOfficialYoutubeFeed(channel) {
+  const response = await fetch('https://www.youtube.com/feeds/videos.xml?channel_id=' + encodeURIComponent(channel.channelId), {
+    headers: { 'User-Agent': 'ICEBACK-MEDIA/1.0 (+https://iceback-tv.onrender.com)' },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error('Official YouTube feed unavailable for ' + channel.name + '.');
+  const xml = await response.text();
+  const entries = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/gi)].map(match => match[1]);
+  return entries.map(entry => {
+    const id = xmlTag(entry, 'yt:videoId');
+    const title = xmlTag(entry, 'title');
+    const category = footballVideoCategory(title);
+    if (!id || category === 'other') return null;
+    return {
+      id: 'youtube:' + id, provider: 'YouTube', publisher: channel.name, category,
+      title, publishedAt: xmlTag(entry, 'published'),
+      thumbnail: 'https://i.ytimg.com/vi/' + encodeURIComponent(id) + '/hqdefault.jpg',
+      sourceUrl: 'https://www.youtube.com/watch?v=' + encodeURIComponent(id),
+      embedUrl: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id),
+      channelUrl: channel.channelUrl
+    };
+  }).filter(Boolean);
+}
+async function fetchScoreBatFreeFeed() {
+  const token = process.env.SCOREBAT_API_TOKEN;
+  if (!token) return { configured: false, videos: [], message: 'Optional: add SCOREBAT_API_TOKEN to enable ScoreBat’s free archive feed.' };
+  const url = new URL('https://www.scorebat.com/video-api/v3/free-feed/');
+  url.searchParams.set('token', token);
+  const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error(response.status === 403 ? 'ScoreBat token or free-plan access was rejected.' : 'ScoreBat free video feed is temporarily unavailable.');
+  const payload = await response.json();
+  const matches = Array.isArray(payload.response) ? payload.response : [];
+  const videos = [];
+  for (const match of matches) {
+    for (const video of Array.isArray(match.videos) ? match.videos : []) {
+      if (!video.url || !/^https:\/\/www\.scorebat\.com\//i.test(video.url)) continue;
+      const category = footballVideoCategory((match.title || '') + ' ' + (video.title || ''));
+      if (category === 'other') continue;
+      videos.push({
+        id: 'scorebat:' + String(video.id || video.url), provider: 'ScoreBat', publisher: 'Official-source video',
+        category, title: [match.title, video.title].filter(Boolean).join(' — '),
+        competition: match.competition || '', publishedAt: match.date || null,
+        thumbnail: match.thumbnail || '', sourceUrl: video.url, embedUrl: video.url
+      });
+    }
+  }
+  return { configured: true, videos, message: 'ScoreBat free feed contains selected older matches; fresh team, competition and live-stream feeds are not included in its free plan.' };
+}
+app.get('/api/sports/videos', sportsLimiter, async (req, res) => {
+  const category = String(req.query.category || 'all').toLowerCase();
+  if (!['all','highlights','goals','replays'].includes(category)) return res.status(400).json({ error: 'Choose all, highlights, goals or replays.' });
+  const cacheKey = 'football-videos:' + category;
+  const cached = sportsVideoCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return res.json(cached.data);
+  const [youtubeResults, scorebatResult] = await Promise.allSettled([
+    Promise.all(OFFICIAL_FOOTBALL_CHANNELS.map(fetchOfficialYoutubeFeed)),
+    fetchScoreBatFreeFeed()
+  ]);
+  const videos = [];
+  const sources = [];
+  const errors = [];
+  if (youtubeResults.status === 'fulfilled') {
+    for (const items of youtubeResults.value) videos.push(...items);
+    sources.push({ provider: 'YouTube RSS', configured: true, publishers: OFFICIAL_FOOTBALL_CHANNELS.map(item => item.name) });
+  } else errors.push('Some official YouTube feeds could not be loaded.');
+  if (scorebatResult.status === 'fulfilled') {
+    videos.push(...scorebatResult.value.videos);
+    sources.push({ provider: 'ScoreBat Free Feed', configured: scorebatResult.value.configured, message: scorebatResult.value.message });
+  } else errors.push(scorebatResult.reason?.message || 'ScoreBat feed unavailable.');
+  const unique = [...new Map(videos.map(video => [video.id, video])).values()]
+    .filter(video => category === 'all' || video.category === category)
+    .sort((a,b) => new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0))
+    .slice(0,60);
+  const result = {
+    category, videos: unique, sources, errors,
+    liveNote: 'These feeds provide published video uploads, not a guaranteed live match stream. Check the official live destinations below for broadcasts available in your region.',
+    updatedAt: new Date().toISOString()
+  };
+  sportsVideoCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000, data: result });
+  if (sportsVideoCache.size > 20) for (const [key,item] of sportsVideoCache) if (item.expiresAt < Date.now()) sportsVideoCache.delete(key);
+  res.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+  res.json(result);
+});
+app.get('/api/sports/live-destinations', sportsLimiter, (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.json({
+    destinations: [
+      { name: 'FIFA+', description: 'Free live football from participating associations, selected matches and archive. Availability varies by country and competition.', url: 'https://www.fifa.com/en/watch', kind: 'Official free platform' },
+      { name: 'FIFA official live streams', description: 'Open FIFA’s official live video tab to see broadcasts currently published on its channel.', url: 'https://www.youtube.com/@fifa/streams', kind: 'Official YouTube channel' },
+      { name: 'UEFA official videos', description: 'Official UEFA highlights, match footage and selected live coverage.', url: 'https://www.youtube.com/@UEFA/streams', kind: 'Official YouTube channel' },
+      { name: 'SuperSport', description: 'Check the authorised broadcaster’s football coverage and regional availability. Some events require a subscription.', url: 'https://supersport.com/football', kind: 'Regional broadcaster' }
+    ],
+    note: 'ICEBACK does not relay or rehost these broadcasts. The official provider controls access, region restrictions and whether a match is free.'
+  });
+});
+
 // Public directory for administrator-approved sports channels. Publish only streams licensed for public distribution.
 app.get('/api/sports/channels', sportsLimiter, async (_req, res, next) => {
   try {
