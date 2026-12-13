@@ -148,6 +148,8 @@ const discoveryLimiter = rateLimit({ windowMs: 60_000, limit: 25, standardHeader
 app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 100);
   const type = String(req.query.type || 'all').toLowerCase();
+  const regionCode = String(req.query.regionCode || '').toUpperCase();
+  if (regionCode && !/^[A-Z]{2}$/.test(regionCode)) return res.status(400).json({ error: 'Use a two-letter country code for region search.' });
   if (q.length < 2) return res.status(400).json({ error: 'Enter at least two characters to search.' });
   if (!['all', 'video', 'music'].includes(type)) return res.status(400).json({ error: 'Choose all, video or music.' });
 
@@ -157,7 +159,8 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   const jobs = [];
   if (type !== 'music' && process.env.YOUTUBE_API_KEY) {
     jobs.push((async () => {
-      const params = new URLSearchParams({ part: 'snippet', q, type: 'video,channel,playlist', maxResults: '12', safeSearch: 'moderate', key: process.env.YOUTUBE_API_KEY });
+      const params = new URLSearchParams({ part: 'snippet', q, type: 'video,channel,playlist', maxResults: '12', safeSearch: 'moderate', order: 'relevance', key: process.env.YOUTUBE_API_KEY });
+      if (regionCode) params.set('regionCode', regionCode);
       const response = await fetch('https://www.googleapis.com/youtube/v3/search?' + params, { signal: AbortSignal.timeout(12000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message || 'YouTube search is temporarily unavailable.');
@@ -201,7 +204,38 @@ app.get('/api/discovery/search', discoveryLimiter, async (req, res) => {
   await Promise.all(jobs);
   results.sort((a, b) => (a.provider === 'YouTube' ? 0 : 1) - (b.provider === 'YouTube' ? 0 : 1));
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-  res.json({ query: q, results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
+  res.json({ query: q, regionCode: regionCode || 'WORLDWIDE', results, providers, message: Object.values(providers).some(p => p.configured) ? null : 'Add YOUTUBE_API_KEY and Spotify API credentials in Render to enable live YouTube and Spotify catalogue search.' });
+});
+
+const channelDiscoveryCache = new Map();
+app.get('/api/discovery/channel/:channelId', discoveryLimiter, async (req, res) => {
+  const channelId = String(req.params.channelId || '');
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(channelId)) return res.status(400).json({ error: 'Invalid YouTube channel ID.' });
+  if (!process.env.YOUTUBE_API_KEY) return res.status(503).json({ error: 'YouTube channel browsing needs YOUTUBE_API_KEY in Render.' });
+  const cached = channelDiscoveryCache.get(channelId);
+  if (cached && cached.expiresAt > Date.now()) return res.json({ ...cached.data, cached: true });
+  try {
+    const cp = new URLSearchParams({ part: 'contentDetails,snippet', id: channelId, key: process.env.YOUTUBE_API_KEY });
+    const cr = await fetch('https://www.googleapis.com/youtube/v3/channels?' + cp, { signal: AbortSignal.timeout(10000) });
+    const cd = await cr.json().catch(() => ({}));
+    if (!cr.ok) return res.status(502).json({ error: cd.error?.message || 'Could not load this channel.' });
+    const channel = cd.items?.[0];
+    if (!channel) return res.status(404).json({ error: 'YouTube channel not found.' });
+    const uploads = channel.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploads) return res.json({ channel: { id: channelId, title: channel.snippet?.title || 'Channel' }, results: [] });
+    const lp = new URLSearchParams({ part: 'snippet,contentDetails', playlistId: uploads, maxResults: '12', key: process.env.YOUTUBE_API_KEY });
+    const lr = await fetch('https://www.googleapis.com/youtube/v3/playlistItems?' + lp, { signal: AbortSignal.timeout(10000) });
+    const ld = await lr.json().catch(() => ({}));
+    if (!lr.ok) return res.status(502).json({ error: ld.error?.message || 'Could not load channel videos.' });
+    const results = (ld.items || []).map(entry => {
+      const id = entry.contentDetails?.videoId, snippet = entry.snippet || {};
+      if (!id) return null;
+      return { provider: 'YouTube', kind: 'video', id, title: snippet.title || 'Untitled', creator: channel.snippet?.title || '', description: snippet.description || '', publishedAt: snippet.publishedAt || null, image: snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url || '', url: 'https://www.youtube.com/watch?v=' + encodeURIComponent(id), embedUrl: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) };
+    }).filter(Boolean);
+    const data = { channel: { id: channelId, title: channel.snippet?.title || 'Channel', description: channel.snippet?.description || '', image: channel.snippet?.thumbnails?.medium?.url || '' }, results };
+    channelDiscoveryCache.set(channelId, { data, expiresAt: Date.now() + 180000 });
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');res.json(data);
+  } catch (_) { res.status(502).json({ error: 'Channel content request timed out. Please try again.' }); }
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ICEBACK TV API' }));
