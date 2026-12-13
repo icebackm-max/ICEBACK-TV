@@ -346,6 +346,30 @@ function sendTVGuideError(res, error) {
   return res.status(502).json({ error: 'The TV Guide service is temporarily unavailable. Please try again later.' });
 }
 
+const sportsLimiter = rateLimit({ windowMs: 60000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false });
+// Public directory for administrator-approved sports channels. Publish only streams licensed for public distribution.
+app.get('/api/sports/channels', sportsLimiter, async (_req, res, next) => {
+  try {
+    const result = await pool.query("SELECT id,name,channel_number,category,description,logo_url,parental_rating FROM tv_channels WHERE is_published=TRUE AND category='sports' ORDER BY sort_order,channel_number NULLS LAST,name LIMIT 100");
+    res.json({ channels: result.rows, note: 'Only administrator-approved sports streams are listed.' });
+  } catch (e) { next(e); }
+});
+app.get('/api/sports/channels/:id/schedule', sportsLimiter, async (req, res, next) => {
+  try {
+    const result = await pool.query("SELECT p.id,p.title,p.synopsis,p.starts_at,p.ends_at,p.parental_rating FROM tv_programmes p JOIN tv_channels c ON c.id=p.channel_id WHERE p.channel_id=$1 AND c.category='sports' AND c.is_published=TRUE AND p.ends_at > NOW() - INTERVAL '2 hours' ORDER BY p.starts_at LIMIT 40", [req.params.id]);
+    res.json({ programmes: result.rows });
+  } catch (e) { next(e); }
+});
+app.get('/api/sports/channels/:id/play', sportsLimiter, async (req, res, next) => {
+  try {
+    const result = await pool.query("SELECT id,name,playback_url FROM tv_channels WHERE id=$1 AND category='sports' AND is_published=TRUE", [req.params.id]);
+    if (!result.rowCount || !result.rows[0].playback_url) return res.status(404).json({ error: 'This sports channel has no approved live stream yet.' });
+    let parsed;
+    try { parsed = new URL(result.rows[0].playback_url); } catch { return res.status(502).json({ error: 'The configured stream URL is invalid.' }); }
+    if (!['https:','http:'].includes(parsed.protocol)) return res.status(502).json({ error: 'The configured stream URL is not supported.' });
+    res.json({ id: result.rows[0].id, title: result.rows[0].name, playbackUrl: parsed.toString() });
+  } catch (e) { next(e); }
+});
 const TV_RATINGS = ['G','PG','12','15','18'];
 app.get('/api/channels', sessionOnly, async (req, res, next) => {
   try {
