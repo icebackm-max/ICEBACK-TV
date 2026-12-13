@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f8fa">
+<meta name="description" content="Discover television shows, cast information and episode guides with ICEBACK TV.">
+<title>TV Guide — ICEBACK MEDIA</title>
+<link rel="stylesheet" href="/media.css">
+<style>
+.tv-page{max-width:1180px;margin:0 auto;padding:28px 5vw 60px}.tv-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}.tv-brand{font:900 19px Outfit,Arial,sans-serif}.tv-brand b{color:#e21b32}.tv-back{font-size:12px;font-weight:800;color:#e21b32}.tv-hero{padding:34px;border:1px solid #f1dfe2;border-radius:18px;background:linear-gradient(110deg,#fff0f2,#fff 65%);margin-bottom:28px}.tv-hero .eyebrow{color:#e21b32;font-size:9px;font-weight:900;letter-spacing:.16em}.tv-hero h1{font:900 clamp(34px,5vw,54px)/1 Outfit,Arial,sans-serif;letter-spacing:-.06em;margin:13px 0}.tv-hero p{max-width:620px;color:#68707d;line-height:1.7;font-size:13px}.tv-search{display:flex;gap:9px;max-width:680px;margin-top:20px}.tv-search input{flex:1;min-width:0;border:1px solid #dfe3e8;border-radius:9px;padding:13px 15px;font-size:13px}.tv-search button{border:0;border-radius:9px;background:#e21b32;color:#fff;padding:0 22px;font-weight:900}.tv-note{font-size:10px;color:#68707d;line-height:1.7;margin:16px 0}.tv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}.tv-card{overflow:hidden;border:1px solid #e7e9ed;border-radius:12px;background:#fff}.tv-card img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;background:#252932}.tv-card .tv-no-image{aspect-ratio:2/3;display:grid;place-items:center;background:#252932;color:#fff;font-size:35px}.tv-card-body{padding:12px}.tv-card h3{font:800 13px Outfit,Arial,sans-serif;margin:0 0 6px}.tv-card p{font-size:10px;color:#68707d;line-height:1.5;margin:5px 0}.tv-card button,.tv-card a{display:inline-block;margin-top:9px;padding:9px 11px;border-radius:7px;font-size:10px;font-weight:800}.tv-card button{border:0;background:#e21b32;color:white}.tv-card a{border:1px solid #dfe3e8}.tv-detail{margin-top:26px;padding:20px;border:1px solid #e7e9ed;border-radius:13px;background:white}.tv-detail[hidden]{display:none}.tv-detail-head{display:flex;gap:18px;align-items:flex-start}.tv-detail-head img{width:130px;max-height:190px;object-fit:cover;border-radius:9px}.tv-detail h2{font:900 25px Outfit,Arial,sans-serif;margin:0 0 8px}.tv-detail p{font-size:11px;color:#68707d;line-height:1.7}.tv-episodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:18px}.tv-episode{padding:12px;border:1px solid #e7e9ed;border-radius:9px}.tv-episode b{font-size:11px}.tv-episode small{display:block;color:#68707d;margin:5px 0;font-size:9px}.tv-footer{margin-top:35px;padding-top:16px;border-top:1px solid #e4e7ec;font-size:10px;color:#68707d}.tv-footer a{color:#e21b32;text-decoration:underline}@media(max-width:600px){.tv-page{padding:18px 15px 40px}.tv-hero{padding:22px}.tv-search{flex-direction:column}.tv-search button{padding:13px}.tv-detail-head{display:block}.tv-detail-head img{width:100px;margin-bottom:12px}}
+</style>
+</head>
+<body>
+<main class="tv-page">
+<header class="tv-top"><a class="tv-brand" href="/">ICEBACK <b>MEDIA</b></a><a class="tv-back" href="/">← Back to ICEBACK</a></header>
+<section class="tv-hero">
+<div class="eyebrow">YOUR TELEVISION DISCOVERY GUIDE</div>
+<h1>Find your next <span style="color:#e21b32">favourite show.</span></h1>
+<p>Search television programmes, explore show details and browse episode guides. TVmaze supplies programme metadata; this page does not stream episodes.</p>
+<form id="tv-search" class="tv-search"><input id="tv-query" type="search" minlength="2" placeholder="Search a show, e.g. The Flash" required><button type="submit">Search shows</button></form>
+<p class="tv-note">No TVmaze account, username, password, API key or Render environment variable is needed.</p>
+</section>
+<div id="tv-status" class="tv-note" role="status">Search for a television show to get started.</div>
+<section id="tv-results" class="tv-grid" aria-live="polite"></section>
+<section id="tv-detail" class="tv-detail" hidden></section>
+<footer class="tv-footer">Programme data provided by <a href="https://www.tvmaze.com/" target="_blank" rel="noopener noreferrer">TVmaze</a>. Data is used under the TVmaze API terms and CC BY-SA attribution requirements. Show pages link to the original TVmaze listing.</footer>
+</main>
+<script src="/tvmaze.js" defer></script>
+</body></html>
