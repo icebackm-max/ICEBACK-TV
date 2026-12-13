@@ -138,3 +138,12 @@ The universal search can also show movie and series catalogue results, posters, 
 - The existing home search now requests YouTube **videos only** (not channel or playlist results). YouTube playback remains in the official privacy-enhanced YouTube player. ICEBACK does not download or re-host YouTube videos.
 - The movie discovery page does not require a new Render secret. It is a catalogue of legally reusable open media, not a replacement for licensed commercial streaming catalogues.
 - To offer commercial movies or current live football broadcasts inside ICEBACK, the administrator must obtain distribution rights and enter the authorised HTTPS playback URL in the protected Content Centre / sports channel manager. A poster, fixture, TV guide listing or third-party link is not a playable stream.
+
+
+## Free public launch
+
+ICEBACK TV launches free: no paid access keys, VIP plans, payment submissions or subscriptions are accepted. Set `FREE_LAUNCH_MODE=true` in Render (the server defaults to free launch unless explicitly set to `false`). Protected playback APIs allow free-launch sessions without an access key; payment APIs and new access-key creation return HTTP 410 while free launch is enabled. Free ICEBACK user accounts may still be used for profile and app features.
+
+## Watchmode streaming availability
+
+Set `WATCHMODE_API_KEY` in Render only. The backend proxies Watchmode title search and per-title streaming sources; the API key is never sent to the browser. The Cinema page displays provider links and visible attribution to [Watchmode](https://www.watchmode.com/). The free Developer plan allows 2,500 credits/month, up to three selected countries, and non-commercial use with attribution. Watchmode data is cached for less than 30 days and must be refreshed or deleted within 30 days. Watchmode provides availability metadata and provider links, not movie playback or downloads. Before monetising ICEBACK TV, disable this integration until the Watchmode plan/permission allows commercial use.
