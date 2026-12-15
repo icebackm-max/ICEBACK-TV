@@ -18,27 +18,27 @@
   async function search(query) {
     sourcesNode.innerHTML = '';
     resultsNode.innerHTML = '';
-    message('Searching Watchmode…');
+    message('Searching the ICEBACK catalogue…');
     try {
       const response = await fetch('/api/watchmode/search?q=' + encodeURIComponent(query) + '&region=' + encodeURIComponent(region()));
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Watchmode search is unavailable.');
       renderTitles(data.results || []);
-      message(data.results?.length ? 'Choose a title to see available providers in ' + region() + '.' : (data.message || 'No titles found.'));
+      message(data.results?.length ? 'Choose a title to see available viewing options in ' + region() + '.' : 'No matching titles found.');
     } catch (error) { message(error.message); }
   }
   async function sources(item) {
-    sourcesNode.innerHTML = '<div class="cinema-empty">Checking providers…</div>';
+    sourcesNode.innerHTML = '<div class="cinema-empty">Checking viewing options…</div>';
     try {
       const response = await fetch('/api/watchmode/title/' + encodeURIComponent(item.id) + '/sources?region=' + encodeURIComponent(region()));
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not load provider availability.');
+      if (!response.ok) throw new Error(data.error || 'Could not load viewing options.');
       const providers = data.sources || [];
-      sourcesNode.innerHTML = '<div class="cinema-heading"><div><small>WATCH OPTIONS</small><h3>' + esc(item.name) + '</h3><p>Country: ' + esc(region()) + '</p></div></div>' +
+      sourcesNode.innerHTML = '<div class="cinema-heading"><div><small>VIEWING OPTIONS</small><h3>' + esc(item.name) + '</h3><p>Country: ' + esc(region()) + '</p></div></div>' +
         (providers.length ? providers.map(source => {
           const url = [source.web_url, source.android_url, source.ios_url].find(value => typeof value === 'string' && /^https:\/\//i.test(value));
-          const type = ({sub:'Subscription',free:'Free / ad-supported',tve:'TV provider',purchase:'Rent / buy'})[source.type] || 'Streaming provider';
-          return '<article class="series-card"><div class="series-placeholder">▶</div><div><h3>' + esc(source.name) + '</h3><p>' + esc(type) + (source.price ? ' · ' + esc(source.price) : '') + '</p>' + (url ? '<a class="btn btn-outline" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Open provider ↗</a>' : '<span class="muted">No provider link supplied</span>') + '</div></article>';
+          const type = ({sub:'Subscription',free:'Free / ad-supported',tve:'TV provider',purchase:'Rent / buy'})[source.type] || 'Viewing option';
+          return '<article class="series-card"><div class="series-placeholder">▶</div><div><h3>' + esc(source.name) + '</h3><p>' + esc(type) + (source.price ? ' · ' + esc(source.price) : '') + '</p>' + (url ? '<a class="btn btn-outline" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Open provider ↗</a>' : '<span class="muted">No viewing link supplied</span>') + '</div></article>';
         }).join('') : '<div class="cinema-empty">Watchmode returned no provider options for this title and country. This does not prove that no legal viewing option exists.</div>');
     } catch (error) { sourcesNode.innerHTML = '<div class="cinema-empty">' + esc(error.message) + '</div>'; }
   }
