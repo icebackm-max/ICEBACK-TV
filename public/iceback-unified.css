@@ -1,0 +1,8 @@
+/* ICEBACK unified experience: provider-neutral presentation */
+.discovery-card .provider-tag{display:none!important}
+.discovery-card .media-meta span:nth-child(2){display:none}
+.provider-status{border-color:rgba(212,175,55,.25)!important;background:rgba(212,175,55,.07)!important;color:#d9c98f!important}
+.category-bar a.category-chip{display:inline-flex;align-items:center;text-decoration:none}
+.cinema-top nav a{white-space:nowrap}
+.cinema-card-body .muted{display:inline-block;margin-top:6px;color:#9aaab4;font-size:10px}
+@media(max-width:700px){.category-bar{overflow-x:auto;flex-wrap:nowrap}.category-bar .category-chip{flex:none}}
