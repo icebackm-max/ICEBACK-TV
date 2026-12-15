@@ -50,6 +50,7 @@ if (FREE_LAUNCH_MODE) {
   app.use('/api/admin/payments', (_req, res) => res.status(410).json({ error: 'Payment administration is disabled during the free launch.' }));
 }
 require('./routes/watchmode')(app);
+require('./routes/hostify')(app);
 
 
 const hash = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
