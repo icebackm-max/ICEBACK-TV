@@ -71,6 +71,34 @@ videoGrid.addEventListener('click',event=>{
 });
 $('#sports-video-close').addEventListener('click',()=>videoDialog.close());
 videoDialog.addEventListener('close',()=>{videoFrame.src='about:blank';});
+
+// Live streams are discovered from the verified publisher allowlist and played in ICEBACK's player.
+const officialLiveGrid=$('#official-live-grid');
+async function loadOfficialLiveStreams(){
+ const target=officialLiveGrid;
+ try{
+  const r=await fetch('/api/sports/live-videos',{headers:{Accept:'application/json'}});
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.error||'Official live broadcasts are unavailable.');
+  const videos=data.videos||[];
+  const cards=videos.map(v=>'<article class="video-card"><img class="video-thumb" loading="lazy" src="'+escAttr(v.thumbnail)+'" alt=""><div class="video-card-body"><h3><span class="fixture-status live">● LIVE</span> '+esc(v.title)+'</h3><p>'+esc(v.publisher)+' · Official live broadcast</p><button type="button" data-play-live-video="'+escAttr(v.embedUrl)+'" data-live-title="'+escAttr(v.title)+'" data-live-provider="'+escAttr(v.publisher)+'">Watch inside ICEBACK</button> <a href="'+escAttr(v.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Official source ↗</a></div></article>').join('');
+  const publishers=(data.publishers||[]).map(p=>'<a class="live-destination" href="'+escAttr(p.channelUrl)+'" target="_blank" rel="noopener noreferrer"><h3>'+esc(p.publisher)+'</h3><p>'+esc(p.region)+' · Official publisher channel</p><span>Check live broadcasts ↗</span></a>').join('');
+  target.innerHTML=(cards||'<div class="sports-empty">'+esc(data.message||'No official free live broadcasts are available right now.')+'</div>')+publishers;
+  if(data.message)$('#official-live-note').textContent=data.message;
+ }catch(error){target.innerHTML='<div class="sports-empty">'+esc(error.message)+'</div>';}
+}
+officialLiveGrid.addEventListener('click',event=>{
+ const button=event.target.closest('[data-play-live-video]');if(!button)return;
+ try{
+  const url=new URL(button.dataset.playLiveVideo);
+  if(url.hostname!=='www.youtube-nocookie.com')throw new Error('This publisher is not approved for embedded playback.');
+  $('#sports-video-title').textContent=button.dataset.liveTitle||'Live football';
+  $('#sports-video-provider').textContent='Official live broadcast by '+(button.dataset.liveProvider||'publisher')+'. If embedding is disabled or the stream is region-restricted, use the official source link.';
+  videoFrame.src=url.href+'?autoplay=1';
+  videoDialog.showModal();
+ }catch(error){$('#official-live-note').textContent=error.message;}
+});
+
 async function loadLiveDestinations(){
  const target=$('#football-live-destinations');
  try{
@@ -78,4 +106,4 @@ async function loadLiveDestinations(){
   target.innerHTML=(data.destinations||[]).map(item=>'<article class="live-destination"><h3>'+esc(item.name)+'</h3><p>'+esc(item.description)+'</p><a href="'+escAttr(item.url)+'" target="_blank" rel="noopener noreferrer">Open official source ↗</a><p>'+esc(item.kind)+'</p></article>').join('');
  }catch(error){target.innerHTML='<div class="sports-empty">'+esc(error.message)+'</div>';}
 }
-loadOfficialVideos();loadLiveDestinations();
+loadOfficialVideos();loadOfficialLiveStreams();loadLiveDestinations();
