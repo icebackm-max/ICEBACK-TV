@@ -22,27 +22,27 @@
     const image = typeof poster === 'string' && /^https:\/\//i.test(poster) ? '<img loading="lazy" src="' + esc(poster) + '" alt="' + esc(title) + '">' : '<div class="cinema-art-placeholder">ICEBACK</div>';
     const year = pick(item, ['year','release_year','release_date']);
     const description = pick(item, ['overview','description','plot','synopsis']);
-    const link = pick(item, ['url','link','details_url']);
-    return '<article class="cinema-card">' + image + '<div class="cinema-card-body"><h3>' + esc(title) + '</h3><p>' + esc(year) + '</p>' + (description ? '<p>' + esc(String(description).slice(0,150)) + '</p>' : '') + (typeof link === 'string' && /^https:\/\//i.test(link) ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">View title ↗</a>' : '<span class="muted">Catalogue listing</span>') + '</div></article>';
+    const link = '';
+    return '<article class="cinema-card">' + image + '<div class="cinema-card-body"><h3>' + esc(title) + '</h3><p>' + esc(year) + '</p>' + (description ? '<p>' + esc(String(description).slice(0,150)) + '</p>' : '') + '<span class="muted">ICEBACK catalogue</span>' + '</div></article>';
   }
   async function load() {
-    status.textContent = 'Loading Hostify Cinema catalogue…';
-    root.innerHTML = '<div class="cinema-empty">Connecting to Hostify…</div>';
+    status.textContent = 'Loading featured titles…';
+    root.innerHTML = '<div class="cinema-empty">Loading ICEBACK picks…</div>';
     try {
       const response = await fetch('/api/hostify/home');
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Hostify Cinema is unavailable.');
       const items = findItems(result.data);
       if (!items.length) {
-        status.textContent = 'Hostify connected, but its home response needs field mapping.';
-        root.innerHTML = '<div class="cinema-empty">Hostify responded successfully. Its catalogue structure does not yet expose a recognised movie list. The API connection is active; the response format needs mapping.</div>';
+        status.textContent = 'Featured titles are being prepared.';
+        root.innerHTML = '<div class="cinema-empty">Featured titles are temporarily unavailable. Please check back soon.</div>';
         return;
       }
       root.innerHTML = items.slice(0, 24).map(card).join('');
-      status.textContent = 'Connected to Hostify Cinema · ' + items.length + ' catalogue entries returned.';
+      status.textContent = items.length + ' featured titles';
     } catch (error) {
-      status.textContent = error.message;
-      root.innerHTML = '<div class="cinema-empty">' + esc(error.message) + '</div>';
+      status.textContent = 'Featured titles are temporarily unavailable.';
+      root.innerHTML = '<div class="cinema-empty">ICEBACK could not load featured titles. Please try again later.</div>';
     }
   }
   load();
