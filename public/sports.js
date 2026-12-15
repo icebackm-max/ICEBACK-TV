@@ -28,7 +28,7 @@ $('#team-search-form').addEventListener('submit',async e=>{
  try{const r=await fetch('/api/sports/teams?search='+encodeURIComponent(q));const data=await r.json();if(!r.ok)throw new Error(data.error||'Team search failed.');const teams=data.teams||[];teamResults.innerHTML=teams.length?teams.map(t=>'<button class="team-result" type="button" data-team-id="'+escAttr(t.id)+'" data-team-name="'+escAttr(t.name)+'">'+(t.logo?'<img src="'+escAttr(t.logo)+'" alt="">':'')+'<span>'+esc(t.name)+' · '+esc(t.country||'')+'</span></button>').join(''):'No teams found.';}catch(err){teamResults.textContent=err.message;}
 });
 teamResults.addEventListener('click',e=>{const b=e.target.closest('[data-team-id]');if(!b)return;selectedTeam={id:b.dataset.teamId,name:b.dataset.teamName};$('#team-filter-label').innerHTML='Showing fixtures for <b>'+esc(selectedTeam.name)+'</b> · <button type="button" id="clear-team-filter" style="background:none;border:0;color:#e21b32;cursor:pointer">Clear filter</button>';$('#clear-team-filter').addEventListener('click',()=>{selectedTeam=null;$('#team-filter-label').textContent='';loadFixtures();});loadFixtures();});
-async function checkFootballProvider(){try{const r=await fetch('/api/sports/provider-status');const s=await r.json();if(!s.configured)$('#fixtures-updated').textContent='Setup needed: add FOOTBALL_API_KEY in Render';}catch(_){$('#fixtures-updated').textContent='Football data service unavailable';}}
+async function checkFootballProvider(){try{const r=await fetch('/api/sports/provider-status');const s=await r.json();if(!s.configured)$('#fixtures-updated').textContent='Setup needed: add FOOTBALL_API_KEY in Render';else if(s.valid===false)$('#fixtures-updated').textContent='Football API key rejected · check Render secret';else if(s.valid===true)$('#fixtures-updated').textContent='Football API connected · '+(s.requestsToday??'?')+'/'+(s.dailyLimit??'?')+' requests today';else $('#fixtures-updated').textContent=s.message||'Football API status unavailable';}catch(_){$('#fixtures-updated').textContent='Football data service unavailable';}}
 
 async function loadChannels(){try{const r=await fetch('/api/sports/channels',{headers:{Accept:'application/json'}});const data=await r.json();if(!r.ok)throw new Error(data.error||'Sports channels could not be loaded.');const channels=data.channels||[];count.textContent=channels.length+' approved channel'+(channels.length===1?'':'s');if(!channels.length){grid.innerHTML='<div class="sports-empty">No live sports channels have been published yet.<br>The ICEBACK administrator can add authorised sports streams in the admin dashboard.</div>';return;}grid.innerHTML=channels.map(c=>'<article class="sports-card"><div class="sports-card-art">'+(c.logo_url?'<img loading="lazy" src="'+esc(c.logo_url)+'" alt="">':'🏟️')+'</div><div class="sports-card-body"><h3>'+esc(c.name)+'</h3><p>'+esc(c.description||'Administrator-approved sports channel')+'</p><button type="button" data-watch="'+esc(c.id)+'">Watch live</button><button type="button" style="margin-top:8px;background:transparent;color:var(--text);border:1px solid var(--line)" data-schedule="'+esc(c.id)+'">View schedule</button></div></article>').join('');}catch(e){count.textContent='Unavailable';grid.innerHTML='<div class="sports-empty">'+esc(e.message)+'<br>Please try again later.</div>';}}
 async function watch(id){try{const r=await fetch('/api/sports/channels/'+encodeURIComponent(id)+'/play');const data=await r.json();if(!r.ok)throw new Error(data.error||'This channel is not available.');$('#sports-player-title').textContent=data.title;$('#sports-player-note').textContent='Connecting to the authorised live stream…';if(hlsInstance){hlsInstance.destroy();hlsInstance=null;}player.removeAttribute('src');player.load();dialog.showModal();if(/\\.m3u8(?:$|[?#])/i.test(data.playbackUrl)&&window.Hls&&Hls.isSupported()){hlsInstance=new Hls({enableWorker:true});hlsInstance.loadSource(data.playbackUrl);hlsInstance.attachMedia(player);hlsInstance.on(Hls.Events.MANIFEST_PARSED,()=>player.play().catch(()=>{$('#sports-player-note').textContent='Press play to start the live stream.';}));hlsInstance.on(Hls.Events.ERROR,(_event,info)=>{if(info.fatal)$('#sports-player-note').textContent='This live stream could not be played in this browser. Check the stream URL, CORS settings and broadcaster permissions.';});}else{player.src=data.playbackUrl;const p=player.play();if(p&&p.catch)p.catch(()=>{$('#sports-player-note').textContent='Press play to start. Some streams require a supported browser or device.';});}}catch(e){schedule.textContent=e.message;}}
@@ -71,6 +71,34 @@ videoGrid.addEventListener('click',event=>{
 });
 $('#sports-video-close').addEventListener('click',()=>videoDialog.close());
 videoDialog.addEventListener('close',()=>{videoFrame.src='about:blank';});
+
+// Live streams are discovered from the verified publisher allowlist and played in ICEBACK's player.
+const officialLiveGrid=$('#official-live-grid');
+async function loadOfficialLiveStreams(){
+ const target=officialLiveGrid;
+ try{
+  const r=await fetch('/api/sports/live-videos',{headers:{Accept:'application/json'}});
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.error||'Official live broadcasts are unavailable.');
+  const videos=data.videos||[];
+  const cards=videos.map(v=>'<article class="video-card"><img class="video-thumb" loading="lazy" src="'+escAttr(v.thumbnail)+'" alt=""><div class="video-card-body"><h3><span class="fixture-status live">● LIVE</span> '+esc(v.title)+'</h3><p>'+esc(v.publisher)+' · Official live broadcast</p><button type="button" data-play-live-video="'+escAttr(v.embedUrl)+'" data-live-title="'+escAttr(v.title)+'" data-live-provider="'+escAttr(v.publisher)+'">Watch inside ICEBACK</button> <a href="'+escAttr(v.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Official source ↗</a></div></article>').join('');
+  const publishers=(data.publishers||[]).map(p=>'<a class="live-destination" href="'+escAttr(p.channelUrl)+'" target="_blank" rel="noopener noreferrer"><h3>'+esc(p.publisher)+'</h3><p>'+esc(p.region)+' · Official publisher channel</p><span>Check live broadcasts ↗</span></a>').join('');
+  target.innerHTML=(cards||'<div class="sports-empty">'+esc(data.message||'No official free live broadcasts are available right now.')+'</div>')+publishers;
+  if(data.message)$('#official-live-note').textContent=data.message;
+ }catch(error){target.innerHTML='<div class="sports-empty">'+esc(error.message)+'</div>';}
+}
+officialLiveGrid.addEventListener('click',event=>{
+ const button=event.target.closest('[data-play-live-video]');if(!button)return;
+ try{
+  const url=new URL(button.dataset.playLiveVideo);
+  if(url.hostname!=='www.youtube-nocookie.com')throw new Error('This publisher is not approved for embedded playback.');
+  $('#sports-video-title').textContent=button.dataset.liveTitle||'Live football';
+  $('#sports-video-provider').textContent='Official live broadcast by '+(button.dataset.liveProvider||'publisher')+'. If embedding is disabled or the stream is region-restricted, use the official source link.';
+  videoFrame.src=url.href+'?autoplay=1';
+  videoDialog.showModal();
+ }catch(error){$('#official-live-note').textContent=error.message;}
+});
+
 async function loadLiveDestinations(){
  const target=$('#football-live-destinations');
  try{
@@ -78,4 +106,4 @@ async function loadLiveDestinations(){
   target.innerHTML=(data.destinations||[]).map(item=>'<article class="live-destination"><h3>'+esc(item.name)+'</h3><p>'+esc(item.description)+'</p><a href="'+escAttr(item.url)+'" target="_blank" rel="noopener noreferrer">Open official source ↗</a><p>'+esc(item.kind)+'</p></article>').join('');
  }catch(error){target.innerHTML='<div class="sports-empty">'+esc(error.message)+'</div>';}
 }
-loadOfficialVideos();loadLiveDestinations();
+loadOfficialVideos();loadOfficialLiveStreams();loadLiveDestinations();

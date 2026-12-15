@@ -612,7 +612,8 @@ const sportsVideoCache = new Map();
 const OFFICIAL_FOOTBALL_CHANNELS = [
   { name: 'FIFA', channelId: 'UCpcTrCXblq78GZrTUTLWeBw', channelUrl: 'https://www.youtube.com/@fifa', region: 'World football' },
   { name: 'UEFA', channelId: 'UCyGa1YEx9ST66rYrJTGIKOw', channelUrl: 'https://www.youtube.com/@UEFA', region: 'European competitions' },
-  { name: 'Premier League', channelId: 'UCG5qGWdu8nIRZqJ_GgDwQ-w', channelUrl: 'https://www.youtube.com/@premierleague', region: 'English football' }
+  { name: 'Premier League', channelId: 'UCG5qGWdu8nIRZqJ_GgDwQ-w', channelUrl: 'https://www.youtube.com/@premierleague', region: 'English football' },
+  { name: 'CAF TV', channelId: 'UCr5K057x3mHroPHsNk9OiwA', channelUrl: 'https://www.youtube.com/@CAF_TV', region: 'African football' }
 ];
 const xmlDecode = value => String(value || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").trim();
 function xmlTag(entry, tag) {
@@ -711,6 +712,71 @@ app.get('/api/sports/videos', sportsLimiter, async (req, res) => {
   res.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
   res.json(result);
 });
+
+// Discover currently-live broadcasts from ICEBACK's verified football publisher allowlist.
+// One YouTube search request is cached for 30 minutes to respect the default free quota.
+const officialLiveVideoCache = { data: null, expiresAt: 0 };
+app.get('/api/sports/live-videos', sportsLimiter, async (_req, res) => {
+  const officialChannels = new Map(OFFICIAL_FOOTBALL_CHANNELS.map(channel => [channel.channelId, channel]));
+  const fallback = OFFICIAL_FOOTBALL_CHANNELS.map(channel => ({
+    publisher: channel.name, channelUrl: channel.channelUrl, region: channel.region
+  }));
+  if (officialLiveVideoCache.data && officialLiveVideoCache.expiresAt > Date.now()) {
+    return res.json({ ...officialLiveVideoCache.data, cached: true });
+  }
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) return res.json({
+    configured: false, videos: [], publishers: fallback,
+    message: 'Live video discovery needs YOUTUBE_API_KEY. Official publisher links remain available.'
+  });
+  try {
+    const params = new URLSearchParams({
+      part: 'snippet', q: 'football', type: 'video', eventType: 'live',
+      maxResults: '50', regionCode: 'ZW', safeSearch: 'moderate', key: apiKey
+    });
+    const response = await fetch('https://www.googleapis.com/youtube/v3/search?' + params, {
+      signal: AbortSignal.timeout(12000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const reason = payload.error?.errors?.[0]?.reason || '';
+      const message = reason === 'quotaExceeded'
+        ? 'YouTube live discovery quota has been reached. Official publisher links are still available.'
+        : 'YouTube live discovery is temporarily unavailable. Official publisher links are still available.';
+      return res.json({ configured: true, videos: [], publishers: fallback, message });
+    }
+    const videos = (payload.items || []).map(item => {
+      const channel = officialChannels.get(item.snippet?.channelId);
+      const id = item.id?.videoId;
+      if (!channel || !id || item.snippet?.liveBroadcastContent !== 'live') return null;
+      return {
+        id: 'youtube-live:' + id, provider: 'YouTube Live', publisher: channel.name,
+        title: item.snippet?.title || channel.name + ' live football',
+        publishedAt: item.snippet?.publishedAt || null,
+        thumbnail: item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.medium?.url || '',
+        sourceUrl: 'https://www.youtube.com/watch?v=' + encodeURIComponent(id),
+        embedUrl: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id),
+        channelUrl: channel.channelUrl, live: true
+      };
+    }).filter(Boolean);
+    const result = {
+      configured: true, videos, publishers: fallback,
+      message: videos.length
+        ? 'Live broadcasts found on verified official football publisher channels. Region and embedding restrictions may still apply.'
+        : 'No live broadcasts were found on the verified publisher channels right now. Check their official channels for other broadcasts.'
+    };
+    officialLiveVideoCache.data = result;
+    officialLiveVideoCache.expiresAt = Date.now() + 30 * 60 * 1000;
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+    res.json({ ...result, cached: false });
+  } catch (error) {
+    res.json({
+      configured: true, videos: [], publishers: fallback,
+      message: 'Could not check official live broadcasts just now. Please try again later.'
+    });
+  }
+});
+
 app.get('/api/sports/live-destinations', sportsLimiter, (_req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   res.json({
@@ -774,12 +840,39 @@ function footballError(res, error) {
   console.warn('Football API error:', error.status || error.name || 'unknown');
   return res.status(502).json({ error: 'Football data is temporarily unavailable.' });
 }
-app.get('/api/sports/provider-status', sportsLimiter, (_req, res) => res.json({ configured: Boolean(process.env.FOOTBALL_API_KEY), provider: 'API-Football', message: process.env.FOOTBALL_API_KEY ? 'Football data provider configured.' : 'Add FOOTBALL_API_KEY in Render to enable fixtures and team search.' }));
+const footballProviderStatusCache = { data: null, expiresAt: 0 };
+app.get('/api/sports/provider-status', sportsLimiter, async (_req, res) => {
+  const apiKey = process.env.FOOTBALL_API_KEY;
+  if (!apiKey) return res.json({ configured: false, valid: false, provider: 'API-Football', message: 'Add FOOTBALL_API_KEY in Render to enable fixtures and team search.' });
+  if (footballProviderStatusCache.data && footballProviderStatusCache.expiresAt > Date.now()) return res.json({ ...footballProviderStatusCache.data, cached: true });
+  try {
+    // API-Football documents /status as a quota-exempt account and key health check.
+    const response = await fetch('https://v3.football.api-sports.io/status', {
+      headers: { 'x-apisports-key': apiKey }, signal: AbortSignal.timeout(10000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    const data = payload.response || {};
+    const providerErrors = payload.errors && Object.keys(payload.errors).length ? Object.values(payload.errors).join('; ') : '';
+    const valid = response.ok && !providerErrors && Boolean(data.account);
+    const requests = data.requests || {};
+    const result = {
+      configured: true, valid, provider: 'API-Football',
+      requestsToday: Number.isFinite(Number(requests.current)) ? Number(requests.current) : null,
+      dailyLimit: Number.isFinite(Number(requests.limit_day)) ? Number(requests.limit_day) : null,
+      message: valid ? 'API-Football key verified.' : 'API-Football could not verify this key. Check the key and account plan in the provider dashboard.'
+    };
+    footballProviderStatusCache.data = result;
+    footballProviderStatusCache.expiresAt = Date.now() + 10 * 60 * 1000;
+    return res.json(result);
+  } catch (_error) {
+    return res.json({ configured: true, valid: null, provider: 'API-Football', message: 'The key is configured, but its health check could not reach API-Football.' });
+  }
+});
 app.get('/api/sports/teams', sportsLimiter, async (req, res) => {
   const search = String(req.query.search || '').trim().slice(0, 60);
   if (search.length < 3) return res.status(400).json({ error: 'Enter at least 3 characters to search teams.' });
   try {
-    const teams = await footballRequest('teams', { search }, 6 * 60 * 60 * 1000);
+    const teams = await footballRequest('teams', { search }, 24 * 60 * 60 * 1000);
     res.json({ teams: teams.slice(0, 30).map(item => ({ id: item.team?.id, name: item.team?.name, country: item.team?.country, logo: item.team?.logo, founded: item.team?.founded, venue: item.venue?.name })).filter(item => item.id) });
   } catch (error) { footballError(res, error); }
 });
@@ -796,7 +889,7 @@ app.get('/api/sports/fixtures', sportsLimiter, async (req, res) => {
   if (status === 'ended') from.setUTCDate(from.getUTCDate() - 7);
   const params = status === 'live' ? { live: 'all', team, league, timezone: 'Africa/Harare' } : { from: day(from), to: day(to), team, league, timezone: 'Africa/Harare' };
   try {
-    const fixtures = await footballRequest('fixtures', params, status === 'live' ? 55000 : status === 'upcoming' ? 10 * 60 * 1000 : 5 * 60 * 1000);
+    const fixtures = await footballRequest('fixtures', params, status === 'live' ? 20 * 60 * 1000 : status === 'upcoming' ? 60 * 60 * 1000 : 60 * 60 * 1000);
     const liveCodes = new Set(['1H','HT','2H','ET','BT','P','LIVE']);
     const endedCodes = new Set(['FT','AET','PEN','AWD','WO']);
     const selected = fixtures.filter(f => {
