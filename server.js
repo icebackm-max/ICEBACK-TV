@@ -1010,6 +1010,66 @@ app.post('/api/streamers/heartbeat', streamerOnly, async (req, res, next) => {
     res.json({ ok: true });
   } catch (error) { next(error); }
 });
+
+const mediaIdPart = (value) => String(value || '').trim().slice(0, 160);
+app.get('/api/media/stats', async (req, res, next) => {
+  try {
+    const provider = mediaIdPart(req.query.provider);
+    const resourceId = mediaIdPart(req.query.resourceId);
+    if (!/^[a-z0-9_-]{2,30}$/i.test(provider) || !resourceId) return res.status(400).json({ error: 'A valid media provider and item ID are required.' });
+    const result = await pool.query(
+      "SELECT (SELECT COUNT(*)::int FROM media_view_events WHERE provider=$1 AND resource_id=$2) AS views, (SELECT COALESCE(ROUND(AVG(rating)::numeric,1),0) FROM media_ratings WHERE provider=$1 AND resource_id=$2) AS average_rating, (SELECT COUNT(*)::int FROM media_ratings WHERE provider=$1 AND resource_id=$2) AS rating_count",
+      [provider, resourceId]
+    );
+    res.json(result.rows[0]);
+  } catch (error) { next(error); }
+});
+app.post('/api/media/views', sportsLimiter, async (req, res, next) => {
+  try {
+    const visitorId = String(req.body?.visitorId || '').trim();
+    const provider = mediaIdPart(req.body?.provider);
+    const resourceId = mediaIdPart(req.body?.resourceId);
+    if (!/^[a-zA-Z0-9_-]{16,100}$/.test(visitorId) || !/^[a-z0-9_-]{2,30}$/i.test(provider) || !resourceId) return res.status(400).json({ error: 'A valid viewer and media item are required.' });
+    await pool.query('INSERT INTO media_view_events(visitor_hash,provider,resource_id) VALUES($1,$2,$3) ON CONFLICT(visitor_hash,provider,resource_id,view_date) DO NOTHING', [hash(visitorId), provider, resourceId]);
+    const result = await pool.query('SELECT COUNT(*)::int AS views FROM media_view_events WHERE provider=$1 AND resource_id=$2', [provider, resourceId]);
+    res.status(202).json({ views: result.rows[0].views });
+  } catch (error) { next(error); }
+});
+app.post('/api/media/ratings', streamerOnly, async (req, res, next) => {
+  try {
+    const provider = mediaIdPart(req.body?.provider);
+    const resourceId = mediaIdPart(req.body?.resourceId);
+    const rating = Number(req.body?.rating);
+    if (!/^[a-z0-9_-]{2,30}$/i.test(provider) || !resourceId || !Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: 'Choose a rating from 1 to 5.' });
+    await pool.query(
+      'INSERT INTO media_ratings(user_id,provider,resource_id,rating) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,provider,resource_id) DO UPDATE SET rating=EXCLUDED.rating,updated_at=NOW()',
+      [req.streamer.id, provider, resourceId, rating]
+    );
+    const result = await pool.query(
+      "SELECT COALESCE(ROUND(AVG(rating)::numeric,1),0) AS average_rating, COUNT(*)::int AS rating_count FROM media_ratings WHERE provider=$1 AND resource_id=$2",
+      [provider, resourceId]
+    );
+    res.json(result.rows[0]);
+  } catch (error) { next(error); }
+});
+app.post('/api/streamers/:id/subscribe', streamerOnly, async (req, res, next) => {
+  try {
+    const creatorId = Number(req.params.id);
+    if (!Number.isSafeInteger(creatorId) || creatorId < 1) return res.status(400).json({ error: 'Invalid creator.' });
+    if (creatorId === Number(req.streamer.id)) return res.status(400).json({ error: 'You cannot subscribe to your own channel.' });
+    const creator = await pool.query('SELECT id FROM streamer_users WHERE id=$1 AND is_active=TRUE', [creatorId]);
+    if (!creator.rowCount) return res.status(404).json({ error: 'Creator not found.' });
+    const existing = await pool.query('SELECT 1 FROM streamer_subscriptions WHERE subscriber_id=$1 AND creator_id=$2', [req.streamer.id, creatorId]);
+    if (existing.rowCount) await pool.query('DELETE FROM streamer_subscriptions WHERE subscriber_id=$1 AND creator_id=$2', [req.streamer.id, creatorId]);
+    else await pool.query('INSERT INTO streamer_subscriptions(subscriber_id,creator_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.streamer.id, creatorId]);
+    const [count, own] = await Promise.all([
+      pool.query('SELECT COUNT(*)::int AS subscriber_count FROM streamer_subscriptions WHERE creator_id=$1', [creatorId]),
+      pool.query('SELECT 1 FROM streamer_subscriptions WHERE subscriber_id=$1 AND creator_id=$2', [req.streamer.id, creatorId])
+    ]);
+    res.json({ subscribed: own.rowCount > 0, subscriberCount: count.rows[0].subscriber_count });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/community/stats', async (_req, res, next) => {
   try {
     const result = await pool.query("SELECT (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits) AS total_visitors, (SELECT COUNT(DISTINCT visitor_hash)::int FROM website_visits WHERE visit_date=CURRENT_DATE) AS visitors_today, (SELECT COUNT(*)::int FROM streamer_users WHERE is_active=TRUE) AS streamer_count, (SELECT COUNT(*)::int FROM streamer_presence WHERE last_seen_at > NOW() - INTERVAL '90 seconds') AS online_streamers");
@@ -1042,7 +1102,7 @@ app.post('/api/analytics/event', sportsLimiter, async (req, res, next) => {
 
 app.get('/api/community/members', async (_req, res, next) => {
   try {
-    const result = await pool.query("SELECT u.id,u.username,u.display_name,u.avatar_url,p.last_seen_at,(p.last_seen_at > NOW() - INTERVAL '90 seconds') AS is_online FROM streamer_users u JOIN streamer_presence p ON p.user_id=u.id WHERE u.is_active=TRUE ORDER BY p.last_seen_at DESC LIMIT 30");
+    const result = await pool.query("SELECT u.id,u.username,u.display_name,u.avatar_url,p.last_seen_at,(p.last_seen_at > NOW() - INTERVAL '90 seconds') AS is_online,(SELECT COUNT(*)::int FROM streamer_subscriptions s WHERE s.creator_id=u.id) AS subscriber_count FROM streamer_users u JOIN streamer_presence p ON p.user_id=u.id WHERE u.is_active=TRUE ORDER BY p.last_seen_at DESC LIMIT 30");
     res.json({ members: result.rows });
   } catch (error) { next(error); }
 });
