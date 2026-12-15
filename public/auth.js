@@ -49,19 +49,32 @@ function showGate() {
   app.hidden = true;
   gate.hidden = false;
 }
+let restoring = false;
 async function getCurrentUser() {
   const result = await auth.getSession();
   if (result?.error) throw new Error(result.error.message || "Could not verify your session.");
-  return result?.data?.user || result?.data?.session?.user || null;
+  const data = result?.data;
+  return data?.user || data?.session?.user || data?.session?.data?.user || null;
 }
-async function restoreSession() {
+async function restoreSession({ quiet = false } = {}) {
+  if (restoring) return;
+  restoring = true;
   try {
-    const user = await getCurrentUser();
+    let user = await getCurrentUser();
+    // A just-created/sign-in session can take a moment to become readable.
+    if (!user) {
+      await new Promise(resolve => setTimeout(resolve, 700));
+      user = await getCurrentUser();
+    }
     if (user) enterApp(user);
-    else showGate();
+    else if (!quiet) showGate();
   } catch (error) {
-    showGate();
-    message(error?.message || "Could not check your account. Please try signing in again.", true);
+    if (!quiet) {
+      showGate();
+      message(error?.message || "Could not check your account. Check that cookies are enabled, then sign in again.", true);
+    }
+  } finally {
+    restoring = false;
   }
 }
 $("#tab-signin").addEventListener("click", () => setMode("signin"));
@@ -80,7 +93,8 @@ form.addEventListener("submit", async (event) => {
       ? await auth.signUp.email({ email, password, name: name || email.split("@")[0] })
       : await auth.signIn.email({ email, password });
     if (result?.error) throw new Error(result.error.message || "Authentication failed.");
-    const user = await getCurrentUser();
+    if (result?.data?.redirect) return;
+    const user = result?.data?.user || await getCurrentUser();
     if (user) {
       enterApp(user);
     } else if (mode === "signup") {
@@ -132,3 +146,8 @@ $("#settings-signout").addEventListener("click", signOut);
 
 setMode("signin");
 restoreSession();
+// Re-check when users return to the tab or restore the app from the background.
+window.addEventListener("pageshow", () => restoreSession({ quiet: true }));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") restoreSession({ quiet: true });
+});
