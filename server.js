@@ -840,7 +840,34 @@ function footballError(res, error) {
   console.warn('Football API error:', error.status || error.name || 'unknown');
   return res.status(502).json({ error: 'Football data is temporarily unavailable.' });
 }
-app.get('/api/sports/provider-status', sportsLimiter, (_req, res) => res.json({ configured: Boolean(process.env.FOOTBALL_API_KEY), provider: 'API-Football', message: process.env.FOOTBALL_API_KEY ? 'Football data provider configured.' : 'Add FOOTBALL_API_KEY in Render to enable fixtures and team search.' }));
+const footballProviderStatusCache = { data: null, expiresAt: 0 };
+app.get('/api/sports/provider-status', sportsLimiter, async (_req, res) => {
+  const apiKey = process.env.FOOTBALL_API_KEY;
+  if (!apiKey) return res.json({ configured: false, valid: false, provider: 'API-Football', message: 'Add FOOTBALL_API_KEY in Render to enable fixtures and team search.' });
+  if (footballProviderStatusCache.data && footballProviderStatusCache.expiresAt > Date.now()) return res.json({ ...footballProviderStatusCache.data, cached: true });
+  try {
+    // API-Football documents /status as a quota-exempt account and key health check.
+    const response = await fetch('https://v3.football.api-sports.io/status', {
+      headers: { 'x-apisports-key': apiKey }, signal: AbortSignal.timeout(10000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    const data = payload.response || {};
+    const providerErrors = payload.errors && Object.keys(payload.errors).length ? Object.values(payload.errors).join('; ') : '';
+    const valid = response.ok && !providerErrors && Boolean(data.account);
+    const requests = data.requests || {};
+    const result = {
+      configured: true, valid, provider: 'API-Football',
+      requestsToday: Number.isFinite(Number(requests.current)) ? Number(requests.current) : null,
+      dailyLimit: Number.isFinite(Number(requests.limit_day)) ? Number(requests.limit_day) : null,
+      message: valid ? 'API-Football key verified.' : 'API-Football could not verify this key. Check the key and account plan in the provider dashboard.'
+    };
+    footballProviderStatusCache.data = result;
+    footballProviderStatusCache.expiresAt = Date.now() + 10 * 60 * 1000;
+    return res.json(result);
+  } catch (_error) {
+    return res.json({ configured: true, valid: null, provider: 'API-Football', message: 'The key is configured, but its health check could not reach API-Football.' });
+  }
+});
 app.get('/api/sports/teams', sportsLimiter, async (req, res) => {
   const search = String(req.query.search || '').trim().slice(0, 60);
   if (search.length < 3) return res.status(400).json({ error: 'Enter at least 3 characters to search teams.' });
