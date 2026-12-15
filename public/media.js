@@ -22,7 +22,7 @@ function card(item){const img=item.image?'<img loading="lazy" src="'+esc(item.im
 function discoveryCard(item,index){
   const image=item.image?'<img loading="lazy" src="'+esc(item.image)+'" alt="">':'<span>'+(item.kind==='track'||item.kind==='album'?'♫':'▶')+'</span>';
   const date=item.releaseDate?'Released '+item.releaseDate:item.publishedAt?'Published '+new Date(item.publishedAt).toLocaleString():'';
-  return '<article class="media-card discovery-card"><div class="media-art">'+image+'<span class="provider-tag '+(item.provider==='Spotify'?'spotify-tag':item.provider==='MusicBrainz'?'musicbrainz-tag':item.provider==='Apple iTunes'?'itunes-tag':'youtube-tag')+'">'+esc(item.provider)+'</span></div><div class="media-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.creator||item.kind)+'</p><div class="media-meta"><span>'+esc(item.kind)+'</span><span>'+esc(item.provider)+'</span></div>'+(date?'<p class="media-date">'+esc(date)+'</p>':'')+'<div class="media-card-actions"><button class="primary-btn" data-discovery-open="'+index+'">'+(item.embedUrl||item.previewUrl?'Play / Preview':'Details / Source')+'</button><a class="outline-btn" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></div></div></article>';
+  return '<article class="media-card discovery-card"><div class="media-art">'+image+'<span class="provider-tag '+(item.provider==='Spotify'?'spotify-tag':item.provider==='MusicBrainz'?'musicbrainz-tag':item.provider==='Apple iTunes'?'itunes-tag':'youtube-tag')+'">'+esc(item.provider)+'</span></div><div class="media-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.creator||item.kind)+'</p><div class="media-meta"><span>'+esc(item.kind)+'</span><span>'+esc(item.provider)+'</span></div>'+(date?'<p class="media-date">'+esc(date)+'</p>':'')+'<div class="media-card-actions"><button class="primary-btn" data-discovery-open="'+index+'">'+(item.provider==='YouTube'?'Watch now':item.embedUrl||item.previewUrl?'Play / Preview':'Details / Source')+'</button><a class="outline-btn" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">'+(item.provider==='YouTube'?'Watch on YouTube ↗':'Open source ↗')+'</a></div></div></article>';
 }
 async function search(q,type){
   if(!q.trim())return;
@@ -58,14 +58,26 @@ async function search(q,type){
       }catch(_){}
     }
     state.items=archiveItems;
-    const providerMessage=data.message||[
+    const providerMessage=[
       data.providers?.youtube?.error?'YouTube: '+data.providers.youtube.error:'',
       data.providers?.spotify?.error?'Spotify: '+data.providers.spotify.error:'',
       data.providers?.musicbrainz?.error?'MusicBrainz: '+data.providers.musicbrainz.error:'',
       data.providers?.itunes?.error?'Apple iTunes: '+data.providers.itunes.error:'',
-      movieProviderMessage
+      movieProviderMessage,
+      data.message||''
     ].filter(Boolean).join(' · ');
-    if(providerMessage){$('#provider-status').textContent=providerMessage;$('#provider-status').hidden=false;}
+    if(providerMessage){
+      const status=$('#provider-status');
+      status.textContent=providerMessage;
+      if(selected!=='music'&&data.providers?.youtube?.error){
+        const fallback=document.createElement('a');
+        fallback.href='https://www.youtube.com/results?search_query='+encodeURIComponent(q.trim());
+        fallback.target='_blank';fallback.rel='noopener noreferrer';
+        fallback.textContent=' Search YouTube directly ↗';
+        status.appendChild(fallback);
+      }
+      status.hidden=false;
+    }
     const providerHtml=state.discovery.map(discoveryCard).join('');
     const archiveHtml=archiveItems.length?'<div class="result-group-title">OPEN-LICENSED MEDIA</div>'+archiveItems.map(card).join(''):'';
     $('#results').innerHTML=(providerHtml?'<div class="result-group-title">VIDEO & MUSIC DISCOVERY</div>'+providerHtml:'')+archiveHtml;
@@ -80,14 +92,36 @@ async function search(q,type){
 async function openDiscovery(index){
   const item=state.discovery[Number(index)];
   if(!item)return;
+  const downloadControls=$('.download-controls');
+  if(item.provider==='YouTube'&&item.kind==='video'){
+    $('#dialog-title').textContent=item.title;
+    $('#dialog-type').textContent='YOUTUBE VIDEO · OFFICIAL PLAYER';
+    $('#dialog-description').textContent=[item.creator,item.description].filter(Boolean).join(' · ');
+    $('#license-note').textContent='This video plays in YouTube’s official embedded player. ICEBACK does not host or re-upload it. Downloads are not offered here; use the creator’s authorised download or YouTube’s own offline features where available.';
+    $('#quality-select').innerHTML='';
+    $('#file-size').textContent='Quality controls are in the YouTube player';
+    $('#download-button').disabled=true;
+    $('#download-button').textContent='Not available for YouTube videos';
+    if(downloadControls)downloadControls.hidden=true;
+    const videoId=String(item.id||'');
+    const safeId=/^[A-Za-z0-9_-]{11}$/.test(videoId);
+    $('#source-link').href=safeId?'https://www.youtube.com/watch?v='+encodeURIComponent(videoId):item.url;
+    $('#source-link').textContent='Watch on YouTube ↗';
+    $('#player-wrap').innerHTML=safeId
+      ? '<div class="youtube-player-shell"><iframe class="discovery-embed youtube-embed" src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(videoId)+'?rel=0&playsinline=1" title="'+esc(item.title)+'" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div><p class="youtube-player-help">If the creator has disabled embedding or the video is restricted in your region, <a href="https://www.youtube.com/watch?v='+encodeURIComponent(videoId)+'" target="_blank" rel="noopener noreferrer">watch it on YouTube ↗</a>.</p>'
+      : '<div class="empty-state"><b>Open this video on YouTube</b><p>The video ID was not supplied by the search provider.</p><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></div>';
+    $('#media-dialog').showModal();
+    return;
+  }
+  if(downloadControls)downloadControls.hidden=false;
   if(item.provider==='YouTube'&&item.kind==='channel'){
     $('#dialog-title').textContent=item.title;$('#dialog-type').textContent='YOUTUBE CHANNEL';
     $('#dialog-description').textContent=item.description||'Latest videos from this creator.';
     $('#license-note').textContent='Videos play through the official YouTube player. Availability is controlled by YouTube.';
     $('#quality-select').innerHTML='<option>Original YouTube quality controls</option>';
-    $('#file-size').textContent='Channel videos';$('#download-button').disabled=true;
+    $('#file-size').textContent='Channel videos';$('#download-button').disabled=true;if(downloadControls)downloadControls.hidden=true;
     $('#download-button').textContent='Downloads depend on creator permissions';
-    $('#source-link').href=item.url;$('#source-link').textContent='Open original channel ↗';
+    $('#source-link').href=item.url;$('#source-link').textContent='Open YouTube channel ↗';
     $('#player-wrap').innerHTML='<div class="empty-state"><b>Loading channel videos…</b><p>Getting recent public uploads.</p></div>';
     $('#media-dialog').showModal();
     try{
@@ -105,16 +139,16 @@ async function openDiscovery(index){
   $('#dialog-description').textContent=[item.creator,item.description].filter(Boolean).join(' · ');
   $('#license-note').textContent='Playback is provided by the original platform. Availability and account requirements are controlled by '+item.provider+'.';
   $('#quality-select').innerHTML='<option>Original platform quality</option>';
-  $('#file-size').textContent='Hosted by '+item.provider;
+  $('#file-size').textContent=item.provider==='YouTube'?'Official YouTube player':item.provider+' preview';
   $('#download-button').disabled=true;
   $('#download-button').textContent='Download unavailable';
   $('#source-link').href=item.url;
-  $('#source-link').textContent='Open original '+item.provider+' source ↗';
+  $('#source-link').textContent=item.provider==='YouTube'?'Watch on YouTube ↗':'Open '+item.provider+' ↗';
   $('#player-wrap').innerHTML=item.previewUrl?'<div class="music-preview"><p>Short preview supplied by Apple iTunes, when available.</p><audio controls preload="none" src="'+esc(item.previewUrl)+'"></audio></div><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Open full track on Apple Music ↗</a>':item.embedUrl?'<iframe class="discovery-embed" src="'+esc(item.embedUrl)+'" title="'+esc(item.title)+'" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>':'<div class="empty-state"><b>Open this '+esc(item.kind)+'</b><p>This result is catalogue information from '+esc(item.provider)+'. ICEBACK does not host or download copyrighted music from this source.</p><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Continue to '+esc(item.provider)+' ↗</a></div>';
   $('#media-dialog').showModal();
 }
 
-async function details(id){const item=state.items.find(x=>x.identifier===id)||state.saved.find(x=>x.identifier===id);if(!item)return;$('#dialog-title').textContent=item.title;$('#dialog-type').textContent=item.type==='audio'?'MUSIC & AUDIO':'MOVIE / VIDEO';$('#dialog-description').textContent=item.description.slice(0,500)||'Open media item from the Internet Archive.';$('#player-wrap').innerHTML='<div class="empty-state"><p>Loading available files and licence…</p></div>';$('#quality-select').innerHTML='';$('#file-size').textContent='Checking';$('#download-button').disabled=true;$('#source-link').href='https://archive.org/details/'+encodeURIComponent(id);$('#media-dialog').showModal();try{const r=await fetch('https://archive.org/metadata/'+encodeURIComponent(id));const meta=await r.json();const m=meta.metadata||{};const licence=m.licenseurl||item.license||'';const permitted=openLicense(licence);const files=(meta.files||[]).filter(f=>{const n=(f.name||'').toLowerCase();return item.type==='audio'?/\.(mp3|ogg|flac|m4a|wav)$/.test(n):/\.(mp4|webm|ogv|m4v)$/.test(n)}).filter(f=>Number(f.size)>0).sort((a,b)=>Number(a.size)-Number(b.size));state.active={...item,licence,permitted};state.files=files;$('#license-note').textContent=permitted?'Licence listed: '+licence+'. Follow attribution and share-alike terms where applicable.':'This item does not expose a licence we can verify as downloadable. You can view the source page, but ICEBACK will not offer a direct download.';$('#download-button').disabled=!permitted||!files.length;$('#download-button').textContent=permitted?'Download ↓':'Download unavailable';if(!files.length){$('#player-wrap').innerHTML='<p class="muted">No supported MP4 or audio file was found for this item.</p>';return}$('#quality-select').innerHTML=files.map((f,i)=>'<option value="'+i+'">'+esc(f.name.split('/').pop())+' · '+size(f.size)+'</option>').join('');$('#quality-select').value=String(state.dataSaver?0:files.length-1);renderPlayer();}catch(e){$('#player-wrap').innerHTML='<p class="muted">Could not inspect this item. Open its original source page to check available formats.</p>';$('#license-note').textContent=e.message}}
+async function details(id){$('.download-controls').hidden=false;const item=state.items.find(x=>x.identifier===id)||state.saved.find(x=>x.identifier===id);if(!item)return;$('#dialog-title').textContent=item.title;$('#dialog-type').textContent=item.type==='audio'?'MUSIC & AUDIO':'MOVIE / VIDEO';$('#dialog-description').textContent=item.description.slice(0,500)||'Open media item from the Internet Archive.';$('#player-wrap').innerHTML='<div class="empty-state"><p>Loading available files and licence…</p></div>';$('#quality-select').innerHTML='';$('#file-size').textContent='Checking';$('#download-button').disabled=true;$('#source-link').href='https://archive.org/details/'+encodeURIComponent(id);$('#media-dialog').showModal();try{const r=await fetch('https://archive.org/metadata/'+encodeURIComponent(id));const meta=await r.json();const m=meta.metadata||{};const licence=m.licenseurl||item.license||'';const permitted=openLicense(licence);const files=(meta.files||[]).filter(f=>{const n=(f.name||'').toLowerCase();return item.type==='audio'?/\.(mp3|ogg|flac|m4a|wav)$/.test(n):/\.(mp4|webm|ogv|m4v)$/.test(n)}).filter(f=>Number(f.size)>0).sort((a,b)=>Number(a.size)-Number(b.size));state.active={...item,licence,permitted};state.files=files;$('#license-note').textContent=permitted?'Licence listed: '+licence+'. Follow attribution and share-alike terms where applicable.':'This item does not expose a licence we can verify as downloadable. You can view the source page, but ICEBACK will not offer a direct download.';$('#download-button').disabled=!permitted||!files.length;$('#download-button').textContent=permitted?'Download ↓':'Download unavailable';if(!files.length){$('#player-wrap').innerHTML='<p class="muted">No supported MP4 or audio file was found for this item.</p>';return}$('#quality-select').innerHTML=files.map((f,i)=>'<option value="'+i+'">'+esc(f.name.split('/').pop())+' · '+size(f.size)+'</option>').join('');$('#quality-select').value=String(state.dataSaver?0:files.length-1);renderPlayer();}catch(e){$('#player-wrap').innerHTML='<p class="muted">Could not inspect this item. Open its original source page to check available formats.</p>';$('#license-note').textContent=e.message}}
 function renderPlayer(){if(!state.active||!state.files.length)return;const f=state.files[Number($('#quality-select').value)||0];const url='https://archive.org/download/'+encodeURIComponent(state.active.identifier)+'/'+f.name.split('/').map(encodeURIComponent).join('/');$('#file-size').textContent=size(f.size);$('#player-wrap').innerHTML=state.active.type==='audio'?'<audio controls preload="none" src="'+url+'"></audio>':'<video controls playsinline preload="metadata" src="'+url+'"></video>';$('#download-button').dataset.url=url;$('#download-button').dataset.name=f.name.split('/').pop()}
 $('#quality-select').addEventListener('change',renderPlayer);
 $('#download-button').addEventListener('click',()=>{if(!state.active?.permitted)return;window.icebackTrackEvent?.('media_download',state.active.title);const url=$('#download-button').dataset.url;if(!url)return;const fileName=$('#download-button').dataset.name||'iceback-media';const ext=(fileName.split('.').pop()||'').toLowerCase();const mimeMap={mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',ogg:'audio/ogg',flac:'audio/flac',m4a:'audio/mp4',wav:'audio/wav',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'};if(window.ICEBACK?.downloadMedia){window.ICEBACK.downloadMedia(url,fileName,mimeMap[ext]||'application/octet-stream');}else{const a=document.createElement('a');a.href=url;a.download=fileName;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();}state.downloads.unshift({title:state.active.title,url,at:Date.now(),size:$('#file-size').textContent});state.downloads=state.downloads.slice(0,100);localStorage.setItem('iceback-downloads',JSON.stringify(state.downloads));counts()});
@@ -128,7 +162,7 @@ function nav(view){if(view==='sports'){location.href='/sports.html';return;}$('#
 $$('[data-view]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.view)));
 $('#profile-form').addEventListener('submit',e=>{e.preventDefault();profile.name=$('#profile-name').value.trim()||'Guest';profile.bio=$('#profile-bio').value.trim();profile.language=$('#profile-language').value;localStorage.setItem('iceback-profile',JSON.stringify(profile));profilePaint();$('#profile-dialog').close()});
 $$('[data-close]').forEach(b=>b.addEventListener('click',()=>$('#'+b.dataset.close).close()));
-$('#dialog-close').addEventListener('click',()=>$('#media-dialog').close());$('#media-dialog').addEventListener('close',()=>{$('#player-wrap').innerHTML=''});
+$('#dialog-close').addEventListener('click',()=>$('#media-dialog').close());$('#media-dialog').addEventListener('close',()=>{$('#player-wrap').innerHTML='';$('.download-controls').hidden=false;});
 $('#data-saver').addEventListener('change',e=>{state.dataSaver=e.target.checked;localStorage.setItem('iceback-data-saver',state.dataSaver?'on':'off');dataPaint()});
 $('#theme-toggle').addEventListener('click',()=>{document.body.classList.toggle('dark');localStorage.setItem('iceback-theme',document.body.classList.contains('dark')?'dark':'light')});
 $('#menu-toggle').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));

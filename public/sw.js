@@ -1,4 +1,4 @@
-const CACHE = 'iceback-media-v4';
+const CACHE = 'iceback-media-v5';
 const CORE = ['/', '/media.css', '/media.js', '/auth.js', '/visitor.js', '/manifest.webmanifest', '/icon.svg', '/robots.txt', '/movies.html', '/movies.css', '/movies.js'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));
