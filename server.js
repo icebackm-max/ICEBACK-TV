@@ -1104,6 +1104,46 @@ app.post('/api/streamers/heartbeat', streamerOnly, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+const archiveDownloadLimiter = rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false });
+app.get('/api/media/archive-download/:identifier', archiveDownloadLimiter, async (req, res) => {
+  try {
+    const identifier = String(req.params.identifier || '');
+    const filename = String(req.query.file || '');
+    if (!/^[a-z0-9._-]{2,120}$/i.test(identifier) || !filename || filename.length > 240 || filename.includes('..') || filename.startsWith('/') || filename.includes('\\')) return res.status(400).json({ error: 'Invalid archive item or filename.' });
+    const extension = filename.split('.').pop().toLowerCase();
+    if (!new Set(['mp4','webm','ogv','m4v','mp3','ogg','flac','m4a','wav']).has(extension)) return res.status(400).json({ error: 'This file type is not supported for download.' });
+    const metadataResponse = await fetch('https://archive.org/metadata/' + encodeURIComponent(identifier), { signal: AbortSignal.timeout(12000) });
+    if (!metadataResponse.ok) return res.status(502).json({ error: 'The original media source could not be checked.' });
+    const metadata = await metadataResponse.json();
+    const licence = String(metadata.metadata?.licenseurl || '');
+    if (!/publicdomain|zero\/1\.0|licenses\/by\/|licenses\/by-sa\//i.test(licence)) return res.status(403).json({ error: 'This item does not have a licence ICEBACK can verify for direct downloads.' });
+    const file = (metadata.files || []).find(item => item.name === filename && Number(item.size) > 0);
+    if (!file) return res.status(404).json({ error: 'That file is not available in the source item.' });
+    const upstreamUrl = 'https://archive.org/download/' + encodeURIComponent(identifier) + '/' + filename.split('/').map(encodeURIComponent).join('/');
+    const headers = {};
+    if (req.headers.range) headers.Range = req.headers.range;
+    const upstream = await fetch(upstreamUrl, { headers, signal: AbortSignal.timeout(30000) });
+    if (!upstream.ok && upstream.status !== 206) return res.status(502).json({ error: 'The original file could not be downloaded right now.' });
+    const safeName = filename.split('/').pop().replace(/[\r\n"]/g, '_');
+    res.status(upstream.status);
+    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/octet-stream');
+    res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(safeName));
+    for (const header of ['content-length','content-range','accept-ranges']) {
+      const value = upstream.headers.get(header);
+      if (value) res.setHeader(header, value);
+    }
+    if (!upstream.body) return res.end();
+    for await (const chunk of upstream.body) {
+      if (!res.write(chunk)) await new Promise(resolve => res.once('drain', resolve));
+    }
+    res.end();
+  } catch (error) {
+    if (!res.headersSent) res.status(502).json({ error: 'Download service is temporarily unavailable. Please try again.' });
+    else res.end();
+  }
+});
+
 const mediaIdPart = (value) => String(value || '').trim().slice(0, 160);
 app.get('/api/media/stats', async (req, res, next) => {
   try {
